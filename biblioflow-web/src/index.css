@@ -1,0 +1,30 @@
+body { margin: 0; font-family: system-ui, sans-serif; background: #f6f7f9; color: #1f2933; }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; background: #1f3a5f; }
+.topbar a { color: #fff; text-decoration: none; margin-left: 16px; }
+.topbar .brand { font-weight: 700; font-size: 1.2rem; margin-left: 0; }
+.container { max-width: 900px; margin: 24px auto; padding: 0 16px; }
+.filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
+.filters input[type='search'] { flex: 1; min-width: 220px; }
+.filters input[type='search'], .filters select { padding: 8px; }
+.book-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+.book-card { background: #fff; border: 1px solid #d9dee5; border-radius: 8px; padding: 12px 16px; }
+.book-card h2 { margin: 0 0 4px; font-size: 1.1rem; }
+.ok { color: #1a7f4b; }
+.none, .error { color: #b42318; }
+.book-card h2 a { color: #1f3a5f; text-decoration: none; }
+.book-card h2 a:hover { text-decoration: underline; }
+.back-link { display: inline-block; margin-bottom: 12px; color: #1f3a5f; }
+.authors { color: #52606d; margin-top: 0; }
+.meta { display: grid; grid-template-columns: 120px 1fr; gap: 4px 12px; background: #fff; border: 1px solid #d9dee5; border-radius: 8px; padding: 12px 16px; }
+.meta dt { font-weight: 600; }
+.meta dd { margin: 0; }
+.copies-table { width: 100%; border-collapse: collapse; background: #fff; }
+.copies-table th, .copies-table td { text-align: left; padding: 8px 12px; border-bottom: 1px solid #e4e7eb; }
+.badge { padding: 2px 8px; border-radius: 12px; font-size: 0.85rem; }
+.badge-available { background: #d1fadf; color: #1a7f4b; }
+.badge-on_loan { background: #fde8c8; color: #9a5b00; }
+.badge-reserved { background: #dbeafe; color: #1d4ed8; }
+.badge-under_repair { background: #fef3c7; color: #92400e; }
+.badge-withdrawn { background: #e4e7eb; color: #52606d; }
+.reserve-box { margin-top: 20px; padding: 12px 16px; background: #fff; border: 1px solid #d9dee5; border-radius: 8px; }
+.hint { color: #7b8794; font-size: 0.9rem; }

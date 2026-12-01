@@ -4,5 +4,20 @@
 mobile-app/local.properties
 mobile-app/keystore.properties
 mobile-app/*.jks
+mobile-app/gradle-8.7/
+mobile-app/gradle-8.7-bin.zip
 supabase/.branches/
 supabase/.temp/
+
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Sistema
+.DS_Store
+Thumbs.db

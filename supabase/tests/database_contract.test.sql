@@ -3,24 +3,34 @@ SET search_path = extensions, public;
 
 BEGIN;
 
-SELECT plan(40);
+SELECT plan(83);
 
 INSERT INTO auth.users (id, email) VALUES
     ('10000000-0000-0000-0000-000000000001', 'staff@example.test'),
     ('10000000-0000-0000-0000-000000000002', 'borrower@example.test'),
     ('10000000-0000-0000-0000-000000000003', 'first-member@example.test'),
-    ('10000000-0000-0000-0000-000000000004', 'second-member@example.test');
+    ('10000000-0000-0000-0000-000000000004', 'second-member@example.test'),
+    ('10000000-0000-0000-0000-000000000005', 'admin@example.test'),
+    ('10000000-0000-0000-0000-000000000006', 'new-staff@example.test');
 
 UPDATE public.profiles
 SET role = 'librarian'
 WHERE id = '10000000-0000-0000-0000-000000000001';
 
-INSERT INTO public.books (id, title, authors, isbn)
+UPDATE public.profiles
+SET role = 'admin'
+WHERE id = '10000000-0000-0000-0000-000000000005';
+
+INSERT INTO public.categories (id, name)
+VALUES ('40000000-0000-0000-0000-000000000001', 'Test category');
+
+INSERT INTO public.books (id, title, authors, isbn, category_id)
 VALUES (
     '20000000-0000-0000-0000-000000000001',
     'Database test fixture',
     'BiblioFlow test',
-    '0000000000001'
+    '0000000000001',
+    '40000000-0000-0000-0000-000000000001'
 );
 
 INSERT INTO public.copies (id, book_id, inventory_code)
@@ -37,6 +47,7 @@ SELECT has_table('copies', 'public');
 SELECT has_table('loans', 'public');
 SELECT has_table('reservations', 'public');
 SELECT has_table('sanctions', 'public');
+SELECT has_column('books', 'cover_image_url', 'public');
 
 SELECT ok(
     (SELECT bool_and(c.relrowsecurity)
@@ -74,15 +85,153 @@ SELECT ok(
     AND to_regprocedure('public.pickup_reservation(uuid)') IS NOT NULL
     AND to_regprocedure('public.renew_loan(uuid)') IS NOT NULL
     AND to_regprocedure('public.get_available_copies(uuid)') IS NOT NULL
+    AND to_regprocedure('public.get_books_availability(uuid[])') IS NOT NULL
+    AND to_regprocedure('public.get_member_loans()') IS NOT NULL
+    AND to_regprocedure('public.get_member_catalog_page(text,integer,integer)') IS NOT NULL
     AND to_regprocedure('public.get_user_dashboard(uuid)') IS NOT NULL
     AND to_regprocedure('public.set_profile_role(uuid,public.profile_role)') IS NOT NULL,
     'the client RPC surface is implemented'
 );
 
 SELECT ok(
+    has_function_privilege('anon', 'public.get_member_catalog_page(text,integer,integer)', 'EXECUTE')
+    AND has_function_privilege('authenticated', 'public.get_member_catalog_page(text,integer,integer)', 'EXECUTE'),
+    'anonymous and authenticated clients can read the safe paged catalog'
+);
+SET LOCAL ROLE anon;
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.books),
+    1,
+    'anonymous users can read the public catalog'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.categories),
+    1,
+    'anonymous users can read public categories'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.get_member_catalog_page(NULL, 30, 0)),
+    1,
+    'anonymous users can call the bounded catalog RPC'
+);
+SELECT is(
+    public.get_book_availability('20000000-0000-0000-0000-000000000001'),
+    1::BIGINT,
+    'anonymous users can read aggregate availability'
+);
+SELECT throws_ok(
+    'SELECT id FROM public.copies',
+    '42501',
+    'permission denied for table copies',
+    'anonymous users cannot read physical copies'
+);
+RESET ROLE;
+SELECT is(
+    (SELECT available_copies
+     FROM public.get_member_catalog_page(NULL, 30, 0)
+     WHERE id = '20000000-0000-0000-0000-000000000001'),
+    1::BIGINT,
+    'catalog results expose availability counts without copy details'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_member_catalog_page(NULL, 100, 0)',
+    'P0001',
+    'Invalid catalog page request',
+    'catalog page size is bounded'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_member_catalog_page(NULL, NULL, 0)',
+    'P0001',
+    'Invalid catalog page request',
+    'catalog page limit cannot be NULL'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_member_catalog_page(NULL, 30, NULL)',
+    'P0001',
+    'Invalid catalog page request',
+    'catalog page offset cannot be NULL'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_member_catalog_page(NULL, 0, 0)',
+    'P0001',
+    'Invalid catalog page request',
+    'catalog page limit must be positive'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_member_catalog_page(NULL, 30, -1)',
+    'P0001',
+    'Invalid catalog page request',
+    'catalog page offset cannot be negative'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_member_catalog_page(NULL, 30, 100001)',
+    'P0001',
+    'Invalid catalog page request',
+    'catalog page offset is bounded'
+);
+SELECT is(
+    (SELECT available_copies
+     FROM public.get_books_availability(
+         ARRAY['20000000-0000-0000-0000-000000000001']::UUID[]
+     )
+     WHERE book_id = '20000000-0000-0000-0000-000000000001'),
+    1::BIGINT,
+    'bulk availability returns only the aggregate count'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_books_availability(NULL::UUID[])',
+    'P0001',
+    'Invalid book availability request',
+    'bulk availability rejects NULL arrays'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_books_availability(ARRAY[]::UUID[])',
+    'P0001',
+    'Invalid book availability request',
+    'bulk availability rejects empty arrays'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_books_availability(array_fill(''20000000-0000-0000-0000-000000000001''::UUID, ARRAY[51]))',
+    'P0001',
+    'Invalid book availability request',
+    'bulk availability rejects more than fifty books'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_books_availability(ARRAY[''20000000-0000-0000-0000-000000000001''::UUID, NULL::UUID])',
+    'P0001',
+    'Invalid book availability request',
+    'bulk availability rejects NULL book IDs'
+);
+SELECT throws_ok(
+    'SELECT * FROM public.get_books_availability(ARRAY[[''20000000-0000-0000-0000-000000000001''::UUID]])',
+    'P0001',
+    'Invalid book availability request',
+    'bulk availability rejects multidimensional arrays'
+);
+SELECT is(
+    public.get_book_availability('20000000-0000-0000-0000-000000000099'),
+    0::BIGINT,
+    'availability for an unknown book exposes only a zero count'
+);
+SELECT ok(
+    pg_get_function_result('public.get_member_loans()'::regprocedure)
+        NOT ILIKE '%user_id%'
+    AND pg_get_function_result('public.get_member_loans()'::regprocedure)
+        NOT ILIKE '%copy_id%'
+    AND pg_get_function_result('public.get_member_loans()'::regprocedure)
+        NOT ILIKE '%inventory_code%'
+    AND pg_get_function_result('public.get_member_loans()'::regprocedure)
+        NOT ILIKE '%location%',
+    'member loan RPC returns no user or physical-copy fields'
+);
+
+SELECT ok(
     has_function_privilege('authenticated', 'public.create_reservation(uuid)', 'EXECUTE')
     AND has_function_privilege('authenticated', 'public.set_profile_role(uuid,public.profile_role)', 'EXECUTE')
+    AND has_function_privilege('authenticated', 'public.get_member_loans()', 'EXECUTE')
+    AND has_function_privilege('anon', 'public.get_books_availability(uuid[])', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.create_reservation(uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.get_member_loans()', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.set_profile_role(uuid,public.profile_role)', 'EXECUTE'),
     'authenticated clients may call RPCs, while anonymous clients may not'
 );
@@ -103,6 +252,9 @@ SELECT ok(
             'public.cancel_reservation(uuid)'::regprocedure,
             'public.pickup_reservation(uuid)'::regprocedure,
             'public.renew_loan(uuid)'::regprocedure,
+            'public.get_books_availability(uuid[])'::regprocedure,
+            'public.get_member_loans()'::regprocedure,
+            'public.get_member_catalog_page(text,integer,integer)'::regprocedure,
             'public.get_user_dashboard(uuid)'::regprocedure,
             'public.set_profile_role(uuid,public.profile_role)'::regprocedure
         )
@@ -113,6 +265,10 @@ SELECT ok(
                 FROM unnest(p.proconfig) AS setting
                 WHERE setting LIKE 'search_path=pg_catalog,%'
                   AND setting LIKE '%pg_temp'
+            )
+            OR (
+                p.oid = 'public.get_member_loans()'::regprocedure
+                AND pg_get_function_result(p.oid) LIKE '%copy_id%'
             )
         )
     ),
@@ -147,6 +303,15 @@ SELECT ok(
 
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
 SET LOCAL ROLE authenticated;
+SELECT ok(
+    public.is_librarian_or_admin() AND NOT public.is_admin(),
+    'librarian role has circulation access but not admin privileges'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.copies),
+    1,
+    'librarian RLS permits physical-copy access'
+);
 SELECT throws_ok(
     'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000003'', ''admin''::public.profile_role)',
     '42501',
@@ -163,12 +328,116 @@ SELECT is(
 );
 RESET ROLE;
 
+UPDATE public.loans
+SET id = '50000000-0000-0000-0000-000000000001'
+WHERE copy_id = '30000000-0000-0000-0000-000000000001';
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000005', true);
+SET LOCAL ROLE authenticated;
+SELECT ok(
+    public.is_admin() AND public.is_librarian_or_admin(),
+    'admin role has admin and circulation privileges'
+);
+SELECT lives_ok(
+    'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000006'', ''librarian''::public.profile_role)',
+    'admin can assign an active profile a staff role'
+);
+SELECT throws_ok(
+    'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000005'', ''member''::public.profile_role)',
+    'P0001',
+    'At least one active admin must remain',
+    'the last active admin cannot be demoted'
+);
+RESET ROLE;
+
 SELECT ok(
     (SELECT status = 'on_loan'
      FROM public.copies
      WHERE id = '30000000-0000-0000-0000-000000000001'),
     'creating a loan marks its copy on loan'
 );
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000002', true);
+SET LOCAL ROLE authenticated;
+SELECT ok(
+    NOT public.is_admin() AND NOT public.is_librarian_or_admin(),
+    'member role has no staff or admin privileges'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.get_member_loans()),
+    1,
+    'member loan RPC returns the authenticated member loan'
+);
+SELECT is(
+    (SELECT book_title FROM public.get_member_loans()),
+    'Database test fixture',
+    'member loan RPC returns public book details'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.copies),
+    0,
+    'member RLS hides physical copies'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.profiles WHERE id <> auth.uid()),
+    0,
+    'member RLS hides other profiles'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.loans WHERE user_id <> auth.uid()),
+    0,
+    'member RLS hides other members loans'
+);
+SELECT is(
+    (public.get_user_dashboard()).active_loans,
+    1,
+    'dashboard returns the callers active-loan count'
+);
+SELECT is(
+    (public.renew_loan((SELECT id FROM public.loans WHERE user_id = auth.uid()))).renewals_count,
+    1,
+    'member can renew an eligible loan'
+);
+RESET ROLE;
+UPDATE public.loans SET renewals_count = 2 WHERE user_id = auth.uid();
+SET LOCAL ROLE authenticated;
+SELECT throws_ok(
+    'SELECT public.renew_loan((SELECT id FROM public.loans WHERE user_id = auth.uid()))',
+    'P0001',
+    'Loan renewal limit reached',
+    'loan renewal limit is enforced'
+);
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
+SET LOCAL ROLE authenticated;
+SELECT throws_ok(
+    'SELECT public.get_user_dashboard(''10000000-0000-0000-0000-000000000002'')',
+    '42501',
+    'You cannot view another user dashboard',
+    'dashboard RPC denies another members data'
+);
+SELECT throws_ok(
+    'SELECT public.renew_loan(''50000000-0000-0000-0000-000000000001'')',
+    '42501',
+    'You cannot renew this loan',
+    'member cannot renew another members loan'
+);
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
+SET LOCAL ROLE authenticated;
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.profiles),
+    1,
+    'member profile RLS exposes only the caller profile'
+);
+SELECT is(
+    (SELECT COUNT(*)::INTEGER FROM public.get_member_loans()),
+    0,
+    'member loan RPC does not expose another member loan'
+);
+RESET ROLE;
 
 UPDATE public.loans
 SET loan_date = NOW() - INTERVAL '3 days',
@@ -190,6 +459,11 @@ SELECT is(
     (public.create_reservation('20000000-0000-0000-0000-000000000001')).status,
     'pending'::public.reservation_status,
     'the second reservation joins the pending queue'
+);
+SELECT is(
+    (public.get_user_dashboard()).pending_reservations,
+    1,
+    'dashboard returns the callers reservation counts'
 );
 RESET ROLE;
 
@@ -256,6 +530,19 @@ SELECT ok(
     'the later reservation remains pending when only one copy is available'
 );
 
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000004', true);
+SET LOCAL ROLE authenticated;
+SELECT is(
+    (public.cancel_reservation(
+        (SELECT id FROM public.reservations
+         WHERE user_id = auth.uid()
+           AND status = 'pending')
+    )).status,
+    'cancelled'::public.reservation_status,
+    'reservation owner can cancel a pending reservation'
+);
+RESET ROLE;
+
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
 SET LOCAL ROLE authenticated;
 SELECT is(
@@ -280,6 +567,17 @@ SELECT ok(
     ),
     'pickup creates a loan and marks the copy on loan'
 );
+
+SELECT set_config('request.jwt.claim.sub', '', true);
+SET LOCAL ROLE anon;
+SELECT ok(
+    NOT has_function_privilege('anon', 'public.get_member_loans()', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.get_user_dashboard(uuid)', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.is_admin()', 'EXECUTE')
+    AND NOT has_function_privilege('anon', 'public.is_librarian_or_admin()', 'EXECUTE'),
+    'anonymous role cannot execute member, dashboard, or staff functions'
+);
+RESET ROLE;
 
 INSERT INTO public.copies (id, book_id, inventory_code)
 VALUES (

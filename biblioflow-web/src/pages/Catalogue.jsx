@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabaseClient'
+import { fetchAvailability } from '../lib/availability'
 import { Link } from 'react-router-dom'
 
 export default function Catalogue() {
   const [books, setBooks] = useState([])
   const [categories, setCategories] = useState([])
+  const [availability, setAvailability] = useState({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -14,18 +16,22 @@ export default function Catalogue() {
 
   useEffect(() => {
     async function load() {
-      const [booksRes, catsRes] = await Promise.all([
-        supabase
-          .from('books')
-          .select('id, title, authors, isbn, category_id, copies(id, status)')
-          .order('title'),
-        supabase.from('categories').select('id, name').order('name'),
-      ])
-      if (booksRes.error || catsRes.error) {
-        setError((booksRes.error || catsRes.error).message)
-      } else {
+      try {
+        const [booksRes, catsRes] = await Promise.all([
+          supabase
+            .from('books')
+            .select('id, title, authors, isbn, category_id')
+            .order('title'),
+          supabase.from('categories').select('id, name').order('name'),
+        ])
+        if (booksRes.error || catsRes.error) {
+          throw booksRes.error || catsRes.error
+        }
         setBooks(booksRes.data)
         setCategories(catsRes.data)
+        setAvailability(await fetchAvailability(booksRes.data.map((b) => b.id)))
+      } catch (e) {
+        setError(e.message)
       }
       setLoading(false)
     }
@@ -37,14 +43,14 @@ export default function Catalogue() {
     return books.filter((b) => {
       const authors = [].concat(b.authors ?? []).join(', ')
       const text = `${b.title} ${authors} ${b.isbn ?? ''}`.toLowerCase()
-      const available = b.copies.filter((c) => c.status === 'available').length
+      const available = availability[b.id] ?? 0
       return (
         (!q || text.includes(q)) &&
         (!categoryId || String(b.category_id) === categoryId) &&
         (!onlyAvailable || available > 0)
       )
     })
-  }, [books, query, categoryId, onlyAvailable])
+  }, [books, availability, query, categoryId, onlyAvailable])
 
   if (loading) return <p>Loading catalogue…</p>
   if (error) return <p className="error">Error: {error}</p>
@@ -81,14 +87,15 @@ export default function Catalogue() {
       ) : (
         <ul className="book-list">
           {visibleBooks.map((b) => {
-            const total = b.copies.length
-            const available = b.copies.filter((c) => c.status === 'available').length
+            const available = availability[b.id] ?? 0
             return (
               <li key={b.id} className="book-card">
                 <h2><Link to={`/books/${b.id}`}>{b.title}</Link></h2>
                 <p>{[].concat(b.authors ?? []).join(', ')}</p>
                 <p className={available > 0 ? 'ok' : 'none'}>
-                  {available} of {total} copies available
+                  {available > 0
+                    ? `${available} ${available === 1 ? 'copy' : 'copies'} available`
+                    : 'No copies available'}
                 </p>
               </li>
             )

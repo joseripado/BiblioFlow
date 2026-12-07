@@ -16,6 +16,7 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly CopiesViewModel _copiesViewModel;
     private readonly MembersViewModel _membersViewModel;
     private readonly LoansViewModel _loansViewModel;
+    private readonly ReservationsViewModel _reservationsViewModel;
     private readonly Dictionary<NavigationSection, ViewModelBase> _sectionCache = [];
 
     private NavigationItem _selectedNavigationItem;
@@ -30,6 +31,7 @@ public sealed class MainWindowViewModel : ObservableObject
         CopiesViewModel copiesViewModel,
         MembersViewModel membersViewModel,
         LoansViewModel loansViewModel,
+        ReservationsViewModel reservationsViewModel,
         INavigationViewModelFactory viewModelFactory,
         ISearchStateService searchStateService)
     {
@@ -50,12 +52,14 @@ public sealed class MainWindowViewModel : ObservableObject
         _copiesViewModel = copiesViewModel ?? throw new ArgumentNullException(nameof(copiesViewModel));
         _membersViewModel = membersViewModel ?? throw new ArgumentNullException(nameof(membersViewModel));
         _loansViewModel = loansViewModel ?? throw new ArgumentNullException(nameof(loansViewModel));
+        _reservationsViewModel = reservationsViewModel ?? throw new ArgumentNullException(nameof(reservationsViewModel));
         _dashboardViewModel.ConfigureNavigation(NavigateTo);
         _sectionCache[NavigationSection.Dashboard] = _dashboardViewModel;
         _sectionCache[NavigationSection.Catalog] = _catalogViewModel;
         _sectionCache[NavigationSection.Copies] = _copiesViewModel;
         _sectionCache[NavigationSection.Members] = _membersViewModel;
         _sectionCache[NavigationSection.Loans] = _loansViewModel;
+        _sectionCache[NavigationSection.Reservations] = _reservationsViewModel;
 
         _selectedNavigationItem = NavigationItems.First(i => i.Section == NavigationSection.Dashboard);
         _currentViewModel = _dashboardViewModel;
@@ -121,7 +125,8 @@ public sealed class MainWindowViewModel : ObservableObject
             _catalogViewModel.InitializeAsync(),
             _copiesViewModel.InitializeAsync(),
             _membersViewModel.InitializeAsync(),
-            _loansViewModel.InitializeAsync());
+            _loansViewModel.InitializeAsync(),
+            _reservationsViewModel.InitializeAsync());
     }
 
     public void NavigateTo(NavigationSection section)

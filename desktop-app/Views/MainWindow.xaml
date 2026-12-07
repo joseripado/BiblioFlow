@@ -9,6 +9,7 @@
         MinHeight="680"
         Width="1360"
         Height="820"
+        Language="en-US"
         Background="{StaticResource WorkspaceBackgroundBrush}"
         FontFamily="{StaticResource PrimaryFontFamily}"
         UseLayoutRounding="True"

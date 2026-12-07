@@ -11,5 +11,7 @@ public interface ICopyService
     Task<IReadOnlyList<string>> GetLocationsAsync(CancellationToken cancellationToken = default);
     Task<BookCopy> CreateCopyAsync(BookCopy copy, CancellationToken cancellationToken = default);
     Task<BookCopy> UpdateCopyAsync(BookCopy copy, CancellationToken cancellationToken = default);
+    Task<BookCopy> ReserveCopyAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<BookCopy> ReleaseReservedCopyAsync(Guid id, CancellationToken cancellationToken = default);
     Task DeleteCopyAsync(Guid id, CancellationToken cancellationToken = default);
 }

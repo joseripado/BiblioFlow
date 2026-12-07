@@ -25,14 +25,16 @@ public sealed class CopyEditorViewModel : ObservableObject
         _editingCopy = copyToEdit;
         _copyService = copyService ?? throw new ArgumentNullException(nameof(copyService));
         Books = books ?? [];
-        Statuses =
-        [
+        var statuses = new List<CopyStatus>
+        {
             CopyStatus.Available,
             CopyStatus.OnLoan,
-            CopyStatus.Reserved,
             CopyStatus.UnderRepair,
             CopyStatus.Withdrawn
-        ];
+        };
+        if (copyToEdit?.Status == CopyStatus.Reserved)
+            statuses.Add(CopyStatus.Reserved);
+        Statuses = statuses;
 
         if (copyToEdit is not null)
         {
@@ -53,6 +55,7 @@ public sealed class CopyEditorViewModel : ObservableObject
     public IReadOnlyList<Book> Books { get; }
     public IReadOnlyList<CopyStatus> Statuses { get; }
     public bool IsEditMode => _editingCopy is not null;
+    public bool IsStatusEditable => _editingCopy?.Status != CopyStatus.Reserved;
     public string DialogTitle => IsEditMode ? "Edit Copy" : "New Copy";
     public string DialogSubtitle => IsEditMode
         ? "Update the inventory code, location or status."

@@ -64,7 +64,8 @@
                         IsCancel="True"
                         Click="OnCancelClick"
                         Margin="0,0,10,0" />
-                <Button Content="{StaticResource DeleteBook}"
+                <Button x:Name="ConfirmButton"
+                        Content="{StaticResource DeleteBook}"
                         IsDefault="True"
                         Click="OnConfirmClick"
                         Cursor="Hand"

@@ -121,4 +121,38 @@
     <system:String x:Key="LoanStatusLabel">Loan Status</system:String>
     <system:String x:Key="ReturnDateLabel">Return Date</system:String>
     <system:String x:Key="RegisterReturn">Register Return</system:String>
+
+    <!-- Reservations -->
+    <system:String x:Key="ReservationsSearchPlaceholder">Search by member, book, ISBN or inventory code...</system:String>
+    <system:String x:Key="ReservationsTitle">Reservations</system:String>
+    <system:String x:Key="ReservationsSortHint">Click a header to sort - Double-click to view details</system:String>
+    <system:String x:Key="LoadingReservations">Loading reservations...</system:String>
+    <system:String x:Key="ReservationInventoryHeader">ASSIGNED COPY</system:String>
+    <system:String x:Key="QueuePositionHeader">QUEUE</system:String>
+    <system:String x:Key="ReservationRequestedHeader">REQUESTED</system:String>
+    <system:String x:Key="ReservationPickupHeader">PICKUP DEADLINE</system:String>
+    <system:String x:Key="ReservationStatusHeader">STATUS</system:String>
+    <system:String x:Key="RequestedFromLabel">Requested from</system:String>
+    <system:String x:Key="RequestedThroughLabel">Requested through</system:String>
+    <system:String x:Key="NewReservation">New Reservation</system:String>
+    <system:String x:Key="CancelReservation">Cancel</system:String>
+    <system:String x:Key="NoReservationsFound">No reservations match the selected criteria.</system:String>
+    <system:String x:Key="NoReservationsHint">Clear the active filters or create a reservation.</system:String>
+    <system:String x:Key="CreateReservationTitle">Create Reservation</system:String>
+    <system:String x:Key="CreateReservationSubtitle">Choose an active member and a catalog title to reserve.</system:String>
+    <system:String x:Key="ReservationMemberLabel">Active Member *</system:String>
+    <system:String x:Key="ReservationBookLabel">Book Title *</system:String>
+    <system:String x:Key="NoEligibleMembers">No active Member accounts are available.</system:String>
+    <system:String x:Key="NoReservableBooks">No catalog titles are available to reserve.</system:String>
+    <system:String x:Key="CreateReservation">Create Reservation</system:String>
+    <system:String x:Key="ReservationDetailsTitle">Reservation Details</system:String>
+    <system:String x:Key="ReservationIdLabel">Reservation ID</system:String>
+    <system:String x:Key="ReservationBookTitleLabel">Book Title</system:String>
+    <system:String x:Key="ReservationIsbnLabel">ISBN</system:String>
+    <system:String x:Key="ReservationRequestedLabel">Requested</system:String>
+    <system:String x:Key="ReservationPickupDeadlineLabel">Pickup Deadline</system:String>
+    <system:String x:Key="ReservationStatusLabel">Reservation Status</system:String>
+    <system:String x:Key="AssignedCopyLabel">Assigned Copy</system:String>
+    <system:String x:Key="QueuePositionLabel">Queue Position</system:String>
+    <system:String x:Key="ReservationManagedCopyStatus">Copy availability is managed by reservation processing.</system:String>
 </ResourceDictionary>

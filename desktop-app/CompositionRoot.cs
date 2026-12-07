@@ -18,6 +18,7 @@ public static class CompositionRoot
             builder.SetMinimumLevel(LogLevel.Warning);
             builder.AddDebug();
         });
+        services.AddSingleton<TimeProvider>(TimeProvider.System);
 
         services.AddSingleton<IBookService, MockBookService>();
         services.AddSingleton<IUserSessionService, MockUserSessionService>();
@@ -30,6 +31,8 @@ public static class CompositionRoot
         services.AddSingleton<IMemberDialogService, WpfMemberDialogService>();
         services.AddSingleton<ILoanService, MockLoanService>();
         services.AddSingleton<ILoanDialogService, WpfLoanDialogService>();
+        services.AddSingleton<IReservationService, MockReservationService>();
+        services.AddSingleton<IReservationDialogService, WpfReservationDialogService>();
         services.AddSingleton<ISearchStateService, SearchStateService>();
         services.AddSingleton<IUserFacingErrorReporter, UserFacingErrorReporter>();
         services.AddSingleton<INavigationViewModelFactory, NavigationViewModelFactory>();
@@ -39,8 +42,11 @@ public static class CompositionRoot
         services.AddSingleton<CopiesViewModel>();
         services.AddSingleton<MembersViewModel>();
         services.AddSingleton<LoansViewModel>();
+        services.AddSingleton<ReservationsViewModel>();
         services.AddTransient<LoanEditorViewModel>();
         services.AddTransient<LoanDetailsViewModel>();
+        services.AddTransient<ReservationEditorViewModel>();
+        services.AddTransient<ReservationDetailsViewModel>();
         services.AddTransient<MemberDetailsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
 

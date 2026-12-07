@@ -194,7 +194,8 @@ public sealed class LoanTests
 
         var loanService = provider.GetRequiredService<ILoanService>();
         var member = (await loanService.GetEligibleMembersAsync())[0];
-        var copy = copiesViewModel.Copies.First(item => item.Status == CopyStatus.Available);
+        var eligibleCopy = (await loanService.GetAvailableCopiesAsync())[0];
+        var copy = copiesViewModel.Copies.Single(item => item.Id == eligibleCopy.Id);
 
         await loanService.CreateLoanAsync(
             member.Id,

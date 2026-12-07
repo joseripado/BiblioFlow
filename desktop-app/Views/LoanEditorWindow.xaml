@@ -76,11 +76,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0">
                         <TextBlock Text="{StaticResource LoanDateLabel}" Style="{StaticResource FormLabelStyle}" />
-                        <DatePicker SelectedDate="{Binding LoanDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <DatePicker Language="en-US"
+                                    SelectedDate="{Binding LoanDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="{StaticResource DueDateLabel}" Style="{StaticResource FormLabelStyle}" />
-                        <DatePicker SelectedDate="{Binding DueDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <DatePicker Language="en-US"
+                                    SelectedDate="{Binding DueDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </StackPanel>
                 </Grid>
             </StackPanel>

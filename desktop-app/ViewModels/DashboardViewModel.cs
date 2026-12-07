@@ -191,7 +191,7 @@ public sealed class DashboardViewModel : ViewModelBase
             Title = "Pending Reservations",
             Value = summary.PendingReservations.ToString("N0", culture),
             Subtitle = "In FIFO queue or awaiting pickup",
-            TrendText = "12 ready at the counter",
+            TrendText = $"{summary.ReadyReservations:N0} ready at the counter",
             IconKey = "IconReservations",
             Accent = KpiAccent.Warning,
             TargetSection = NavigationSection.Reservations

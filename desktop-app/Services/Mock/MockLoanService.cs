@@ -8,6 +8,7 @@ public sealed class MockLoanService : ILoanService
 {
     private readonly ICopyService _copyService;
     private readonly IMemberService _memberService;
+    private readonly IReservationService _reservationService;
     private readonly IUserSessionService _userSessionService;
     private readonly SemaphoreSlim _initializationGate = new(1, 1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
@@ -17,11 +18,13 @@ public sealed class MockLoanService : ILoanService
     public MockLoanService(
         ICopyService copyService,
         IMemberService memberService,
-        IUserSessionService userSessionService)
+        IUserSessionService userSessionService,
+        IReservationService reservationService)
     {
         _copyService = copyService ?? throw new ArgumentNullException(nameof(copyService));
         _memberService = memberService ?? throw new ArgumentNullException(nameof(memberService));
         _userSessionService = userSessionService ?? throw new ArgumentNullException(nameof(userSessionService));
+        _reservationService = reservationService ?? throw new ArgumentNullException(nameof(reservationService));
     }
 
     public async Task<PagedResult<LoanListItem>> GetLoansAsync(
@@ -139,8 +142,18 @@ public sealed class MockLoanService : ILoanService
         }
 
         var copies = await _copyService.GetCopiesAsync(cancellationToken);
+        var booksWithReservations = new HashSet<Guid>();
+        foreach (var bookId in copies.Select(copy => copy.BookId).Distinct())
+        {
+            if (await _reservationService.HasOutstandingReservationsAsync(bookId, cancellationToken))
+                booksWithReservations.Add(bookId);
+        }
+
         return copies
-            .Where(copy => copy.Status == CopyStatus.Available && !activeCopyIds.Contains(copy.Id))
+            .Where(copy =>
+                copy.Status == CopyStatus.Available &&
+                !activeCopyIds.Contains(copy.Id) &&
+                !booksWithReservations.Contains(copy.BookId))
             .OrderBy(copy => copy.InventoryCode, StringComparer.OrdinalIgnoreCase)
             .ToArray();
     }
@@ -185,6 +198,11 @@ public sealed class MockLoanService : ILoanService
                 ?? throw new KeyNotFoundException("The selected physical copy could not be found.");
             if (copy.Status != CopyStatus.Available)
                 throw new InvalidOperationException("Only available physical copies can be loaned.");
+            if (await _reservationService.HasOutstandingReservationsAsync(copy.BookId, cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    "Outstanding reservations have priority over a new loan.");
+            }
 
             cancellationToken.ThrowIfCancellationRequested();
             await _copyService.UpdateCopyAsync(CreateCopyWithStatus(
@@ -253,6 +271,7 @@ public sealed class MockLoanService : ILoanService
             loan.ReturnDate = returnDate;
             loan.Status = LoanStatus.Returned;
             loan.UpdatedAt = returnDate;
+            await _reservationService.DispatchPendingReservationsAsync(copy.BookId, CancellationToken.None);
             return loan.Clone();
         }
         finally

@@ -6,10 +6,15 @@ namespace BiblioFlow.Desktop.Services.Mock;
 public sealed class MockDashboardService : IDashboardService
 {
     private readonly IBookService _bookService;
+    private readonly IReservationService _reservationService;
 
-    public MockDashboardService(IBookService bookService)
+    public MockDashboardService(
+        IBookService bookService,
+        IReservationService reservationService)
     {
         _bookService = bookService ?? throw new ArgumentNullException(nameof(bookService));
+        _reservationService = reservationService ??
+            throw new ArgumentNullException(nameof(reservationService));
     }
 
     public async Task<DashboardData> GetDashboardDataAsync(CancellationToken cancellationToken = default)
@@ -31,6 +36,14 @@ public sealed class MockDashboardService : IDashboardService
         var availableCopies = catalogCopies
             .Where(book => book is not null)
             .Sum(book => book!.AvailableCopies);
+        var reservationItems = await _reservationService.GetReservationsAsync(new ReservationQuery
+        {
+            Page = 1,
+            PageSize = int.MaxValue
+        }, cancellationToken);
+        var activeReservations = reservationItems.Items
+            .Where(item => item.Status is ReservationStatus.Pending or ReservationStatus.ReadyForPickup)
+            .ToArray();
 
         var summary = new DashboardSummary
         {
@@ -39,7 +52,9 @@ public sealed class MockDashboardService : IDashboardService
             AvailableCopies = availableCopies,
             ActiveLoans = 486,
             OverdueLoans = 23,
-            PendingReservations = 41
+            PendingReservations = activeReservations.Length,
+            ReadyReservations = activeReservations.Count(
+                item => item.Status == ReservationStatus.ReadyForPickup)
         };
 
         var recentLoans = new List<RecentLoanItem>

@@ -100,11 +100,29 @@ public sealed class StabilizationTests
     public async Task Dashboard_TotalBooksMatchesCatalogAndUpdatesAfterCrud()
     {
         var bookService = new MockBookService();
-        var dashboardService = new MockDashboardService(bookService);
+        var sessionService = new MockUserSessionService();
+        var copyService = new MockCopyService(bookService);
+        var memberService = new MockMemberService(sessionService);
+        var reservationService = new MockReservationService(
+            bookService,
+            copyService,
+            memberService,
+            sessionService,
+            TimeProvider.System);
+        var dashboardService = new MockDashboardService(bookService, reservationService);
         var beforeCatalog = await bookService.GetBooksAsync(new BookQuery { PageSize = 100 });
         var beforeDashboard = await dashboardService.GetDashboardDataAsync();
+        var reservationsBefore = await reservationService.GetReservationsAsync(
+            new ReservationQuery { PageSize = 100 });
 
         Assert.Equal(beforeCatalog.TotalCount, beforeDashboard.Summary.TotalBooks);
+        Assert.Equal(
+            reservationsBefore.Items.Count(item =>
+                item.Status is ReservationStatus.Pending or ReservationStatus.ReadyForPickup),
+            beforeDashboard.Summary.PendingReservations);
+        Assert.Equal(
+            reservationsBefore.Items.Count(item => item.Status == ReservationStatus.ReadyForPickup),
+            beforeDashboard.Summary.ReadyReservations);
 
         var created = await bookService.CreateBookAsync(new Book
         {
@@ -121,6 +139,47 @@ public sealed class StabilizationTests
         await bookService.DeleteBookAsync(created.Id);
         var afterDeleteDashboard = await dashboardService.GetDashboardDataAsync();
         Assert.Equal(beforeCatalog.TotalCount, afterDeleteDashboard.Summary.TotalBooks);
+    }
+
+    [Fact]
+    public async Task Dashboard_ReservationMetricsTrackReservationCreationAndCancellation()
+    {
+        var bookService = new MockBookService();
+        var sessionService = new MockUserSessionService();
+        var copyService = new MockCopyService(bookService);
+        var memberService = new MockMemberService(sessionService);
+        var reservationService = new MockReservationService(
+            bookService,
+            copyService,
+            memberService,
+            sessionService,
+            TimeProvider.System);
+        var dashboardService = new MockDashboardService(bookService, reservationService);
+
+        var before = (await dashboardService.GetDashboardDataAsync()).Summary;
+        var member = (await reservationService.GetEligibleMembersAsync())[0];
+        var copies = await copyService.GetCopiesAsync(new CopyQuery { PageSize = 1000 });
+        var bookId = Guid.Empty;
+        foreach (var copy in copies.Items.Where(copy => copy.Status == CopyStatus.Available))
+        {
+            if (!await reservationService.HasOutstandingReservationsAsync(copy.BookId))
+            {
+                bookId = copy.BookId;
+                break;
+            }
+        }
+
+        Assert.NotEqual(Guid.Empty, bookId);
+        var reservation = await reservationService.CreateReservationAsync(member.Id, bookId);
+        var afterCreate = (await dashboardService.GetDashboardDataAsync()).Summary;
+
+        Assert.Equal(before.PendingReservations + 1, afterCreate.PendingReservations);
+        Assert.Equal(before.ReadyReservations + 1, afterCreate.ReadyReservations);
+
+        await reservationService.CancelReservationAsync(reservation.Id);
+        var afterCancel = (await dashboardService.GetDashboardDataAsync()).Summary;
+        Assert.Equal(before.PendingReservations, afterCancel.PendingReservations);
+        Assert.Equal(before.ReadyReservations, afterCancel.ReadyReservations);
     }
 
     [Fact]
@@ -241,11 +300,15 @@ public sealed class StabilizationTests
             BookId = catalogBook.Id,
             InventoryCode = "TEST-COPY-001-EDIT",
             Location = "Reference Desk",
-            Status = CopyStatus.Reserved,
+            Status = CopyStatus.Available,
             CreatedAt = created.CreatedAt
         });
         Assert.Equal("Reference Desk", updated.Location);
-        Assert.Equal(CopyStatus.Reserved, updated.Status);
+        Assert.Equal(CopyStatus.Available, updated.Status);
+
+        await copies.ReserveCopyAsync(created.Id);
+        Assert.Equal(CopyStatus.Reserved, (await copies.GetCopyByIdAsync(created.Id))!.Status);
+        await copies.ReleaseReservedCopyAsync(created.Id);
 
         await copies.DeleteCopyAsync(created.Id);
     }

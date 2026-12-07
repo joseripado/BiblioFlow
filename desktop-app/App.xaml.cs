@@ -1,5 +1,7 @@
 using System.Windows;
 using System;
+using System.Globalization;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using BiblioFlow.Desktop.ViewModels;
@@ -11,6 +13,15 @@ namespace BiblioFlow.Desktop;
 public partial class App : Application
 {
     private ServiceProvider? _services;
+
+    static App()
+    {
+        var englishCulture = CultureInfo.GetCultureInfo("en-US");
+        CultureInfo.DefaultThreadCurrentCulture = englishCulture;
+        CultureInfo.DefaultThreadCurrentUICulture = englishCulture;
+        Thread.CurrentThread.CurrentCulture = englishCulture;
+        Thread.CurrentThread.CurrentUICulture = englishCulture;
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {

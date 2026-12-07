@@ -108,6 +108,8 @@ public sealed class MockCopyService : ICopyService
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(copy);
         ValidateCopy(copy, null);
+        if (copy.Status == CopyStatus.Reserved)
+            throw new InvalidOperationException("Copies can only be reserved by an active reservation.");
 
         var book = await _bookService.GetBookByIdAsync(copy.BookId, cancellationToken)
             ?? throw new ArgumentException("The associated book does not exist.");
@@ -136,12 +138,55 @@ public sealed class MockCopyService : ICopyService
         BookCopy copy,
         CancellationToken cancellationToken = default)
     {
+        return await UpdateCopyAsync(copy, cancellationToken, allowReservationTransition: false);
+    }
+
+    public async Task<BookCopy> ReserveCopyAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var existing = await GetCopyByIdAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException("The selected copy no longer exists.");
+        if (existing.Status != CopyStatus.Available)
+            throw new InvalidOperationException("Only available copies can be assigned to a reservation.");
+        return await UpdateCopyAsync(
+            CreateCopyWithStatus(existing, CopyStatus.Reserved),
+            cancellationToken,
+            allowReservationTransition: true);
+    }
+
+    public async Task<BookCopy> ReleaseReservedCopyAsync(
+        Guid id,
+        CancellationToken cancellationToken = default)
+    {
+        var existing = await GetCopyByIdAsync(id, cancellationToken)
+            ?? throw new KeyNotFoundException("The selected copy no longer exists.");
+        if (existing.Status != CopyStatus.Reserved)
+            throw new InvalidOperationException("The selected copy is not reserved.");
+        return await UpdateCopyAsync(
+            CreateCopyWithStatus(existing, CopyStatus.Available),
+            cancellationToken,
+            allowReservationTransition: true);
+    }
+
+    private async Task<BookCopy> UpdateCopyAsync(
+        BookCopy copy,
+        CancellationToken cancellationToken,
+        bool allowReservationTransition)
+    {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(copy);
 
         var existing = _copies.FirstOrDefault(item => item.Id == copy.Id)
             ?? throw new KeyNotFoundException("The selected copy no longer exists.");
         ValidateCopy(copy, copy.Id);
+        if (!allowReservationTransition &&
+            (existing.Status == CopyStatus.Reserved && copy.Status != CopyStatus.Reserved ||
+             existing.Status != CopyStatus.Reserved && copy.Status == CopyStatus.Reserved))
+        {
+            throw new InvalidOperationException(
+                "Reservation-assigned copies can only change availability through reservation processing.");
+        }
 
         var book = await _bookService.GetBookByIdAsync(copy.BookId, cancellationToken)
             ?? throw new ArgumentException("The associated book does not exist.");
@@ -165,9 +210,9 @@ public sealed class MockCopyService : ICopyService
         cancellationToken.ThrowIfCancellationRequested();
         var existing = _copies.FirstOrDefault(copy => copy.Id == id)
             ?? throw new KeyNotFoundException("The selected copy no longer exists.");
-        if (existing.Status is CopyStatus.OnLoan || existing.HasLoanHistory)
+        if (existing.Status is CopyStatus.OnLoan or CopyStatus.Reserved || existing.HasLoanHistory)
             throw new InvalidOperationException(
-                "This copy cannot be deleted because it has loan history.");
+                "This copy cannot be deleted while it is on loan, reserved, or has loan history.");
 
         _copies.Remove(existing);
         await SynchronizeCatalogCountsAsync(cancellationToken);
@@ -237,6 +282,20 @@ public sealed class MockCopyService : ICopyService
             throw new InvalidOperationException(
                 $"The inventory code \"{normalizedCode}\" is already in use.");
     }
+
+    private static BookCopy CreateCopyWithStatus(BookCopy copy, CopyStatus status) => new()
+    {
+        Id = copy.Id,
+        BookId = copy.BookId,
+        InventoryCode = copy.InventoryCode,
+        Location = copy.Location,
+        Status = status,
+        HasLoanHistory = copy.HasLoanHistory,
+        CreatedAt = copy.CreatedAt,
+        UpdatedAt = DateTime.Now,
+        BookTitle = copy.BookTitle,
+        BookIsbn = copy.BookIsbn
+    };
 
     private async Task SynchronizeCatalogCountsAsync(CancellationToken cancellationToken = default)
     {

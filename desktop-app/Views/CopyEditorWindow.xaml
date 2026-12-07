@@ -59,7 +59,9 @@
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Status" Style="{StaticResource FormLabelStyle}" />
                         <ComboBox Height="36" ItemsSource="{Binding Statuses}"
-                                  SelectedItem="{Binding Status, Mode=TwoWay}" />
+                                  SelectedItem="{Binding Status, Mode=TwoWay}"
+                                  IsEnabled="{Binding IsStatusEditable}"
+                                  ToolTip="{StaticResource ReservationManagedCopyStatus}" />
                     </StackPanel>
                 </Grid>
             </StackPanel>

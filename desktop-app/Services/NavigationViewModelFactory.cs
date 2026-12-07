@@ -18,6 +18,8 @@ public sealed class NavigationViewModelFactory(
             return serviceProvider.GetRequiredService<MembersViewModel>();
         if (section == NavigationSection.Loans)
             return serviceProvider.GetRequiredService<LoansViewModel>();
+        if (section == NavigationSection.Reservations)
+            return serviceProvider.GetRequiredService<ReservationsViewModel>();
         var overview = navigationService.GetModuleOverview(section);
         return new SectionPlaceholderViewModel(overview, navigateAction);
     }

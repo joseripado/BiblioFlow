@@ -54,8 +54,7 @@ public sealed class MockNavigationCatalogService : INavigationCatalogService
             Title = "Reservations",
             Subtitle = "FIFO queue, copies ready for pickup and cancellations",
             IconKey = "IconReservations",
-            Group = "Circulation",
-            BadgeText = "41"
+            Group = "Circulation"
         },
         new()
         {

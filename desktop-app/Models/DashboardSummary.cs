@@ -8,4 +8,5 @@ public sealed class DashboardSummary
     public int ActiveLoans { get; init; }
     public int OverdueLoans { get; init; }
     public int PendingReservations { get; init; }
+    public int ReadyReservations { get; init; }
 }

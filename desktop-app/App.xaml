@@ -1,0 +1,42 @@
+<Application x:Class="BiblioFlow.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:BiblioFlow.Desktop.ViewModels"
+             xmlns:views="clr-namespace:BiblioFlow.Desktop.Views">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Resources/Strings/EnglishStrings.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Colors.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Typography.xaml" />
+                <ResourceDictionary Source="Resources/Icons/Icons.xaml" />
+                <ResourceDictionary Source="Resources/Styles/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Mapeo MVVM Vista <-> ViewModel -->
+            <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+                <views:DashboardView />
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type vm:CatalogViewModel}">
+                <views:CatalogView />
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type vm:CopiesViewModel}">
+                <views:CopiesView />
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type vm:MembersViewModel}">
+                <views:MembersView />
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type vm:LoansViewModel}">
+                <views:LoansView />
+            </DataTemplate>
+
+            <DataTemplate DataType="{x:Type vm:SectionPlaceholderViewModel}">
+                <views:ProvisionalSectionView />
+            </DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

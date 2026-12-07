@@ -1,0 +1,144 @@
+<UserControl x:Class="BiblioFlow.Desktop.Views.ProvisionalSectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:BiblioFlow.Desktop.Controls">
+
+    <UserControl.Resources>
+        <controls:ResourceKeyToGeometryConverter x:Key="IconKeyConverter" />
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  Padding="28,24,28,28">
+        <StackPanel MaxWidth="1040" HorizontalAlignment="Left">
+
+            <!-- Tarjeta cabecera del módulo provisional -->
+            <Border Style="{StaticResource CardBorderStyle}"
+                    Padding="24"
+                    Margin="0,0,0,18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0"
+                            Width="54"
+                            Height="54"
+                            CornerRadius="12"
+                            Background="{StaticResource PrimarySoftBrush}"
+                            VerticalAlignment="Top"
+                            Margin="0,0,18,0">
+                        <Path Width="26"
+                              Height="26"
+                              Stretch="Uniform"
+                              Fill="{StaticResource PrimaryBrush}"
+                              Data="{Binding ModuleInfo.IconKey, Converter={StaticResource IconKeyConverter}}" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" Margin="0,0,16,0">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                            <Border Background="{StaticResource InfoSoftBrush}"
+                                    CornerRadius="6"
+                                    Padding="9,3">
+                                <TextBlock Text="{Binding ModuleInfo.PhaseBadge}"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource InfoBrush}" />
+                            </Border>
+                        </StackPanel>
+
+                        <TextBlock Text="{Binding ModuleInfo.Title}"
+                                   Style="{StaticResource PageTitleStyle}"
+                                   FontSize="21" />
+                        <TextBlock Text="{Binding ModuleInfo.Subtitle}"
+                                   Style="{StaticResource PageSubtitleStyle}"
+                                   Margin="0,2,0,10" />
+                        <TextBlock Text="{Binding ModuleInfo.Description}"
+                                   FontSize="13.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   LineHeight="20" />
+                    </StackPanel>
+
+                    <Button Grid.Column="2"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            Content="{StaticResource ReturnToDashboard}"
+                            Command="{Binding ReturnToDashboardCommand}"
+                            VerticalAlignment="Top" />
+                </Grid>
+            </Border>
+
+            <!-- Resumen rápido provisional -->
+            <ItemsControl ItemsSource="{Binding ModuleInfo.QuickStats}" Margin="0,0,0,18">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <controls:AdaptiveGridPanel MinColumnWidth="220"
+                                                    MaxColumns="3"
+                                                    ColumnSpacing="16"
+                                                    RowSpacing="16" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource CardBorderStyle}" Padding="18,16">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Label}"
+                                           Style="{StaticResource CaptionTextStyle}"
+                                           FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Value}"
+                                           Style="{StaticResource KpiValueStyle}"
+                                           FontSize="24"
+                                           Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Capacidades previstas del módulo -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="22,20">
+                <StackPanel>
+                    <TextBlock Text="{StaticResource PlannedCapabilities}"
+                               Style="{StaticResource SectionHeadingStyle}"
+                               Margin="0,0,0,12" />
+
+                    <ItemsControl ItemsSource="{Binding ModuleInfo.PlannedCapabilities}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border BorderBrush="{StaticResource BorderDividerBrush}"
+                                        BorderThickness="0,0,0,1"
+                                        Padding="0,9">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="7"
+                                                 Height="7"
+                                                 Fill="{StaticResource PrimaryBrush}"
+                                                 VerticalAlignment="Center"
+                                                 Margin="0,0,12,0" />
+                                        <TextBlock Text="{Binding}"
+                                                   FontSize="13.5"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Border Background="{StaticResource CardSubtleBackgroundBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="8"
+                            Padding="14,10"
+                            Margin="0,16,0,0">
+                        <TextBlock Text="{Binding ModuleInfo.PrimaryActionHint}"
+                                   FontSize="12.5"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

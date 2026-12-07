@@ -1,0 +1,49 @@
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using BiblioFlow.Desktop.Services;
+using BiblioFlow.Desktop.Services.Interfaces;
+using BiblioFlow.Desktop.Services.Mock;
+using BiblioFlow.Desktop.ViewModels;
+
+namespace BiblioFlow.Desktop;
+
+public static class CompositionRoot
+{
+    public static ServiceProvider Build()
+    {
+        var services = new ServiceCollection();
+
+        services.AddLogging(builder =>
+        {
+            builder.SetMinimumLevel(LogLevel.Warning);
+            builder.AddDebug();
+        });
+
+        services.AddSingleton<IBookService, MockBookService>();
+        services.AddSingleton<IUserSessionService, MockUserSessionService>();
+        services.AddSingleton<INavigationCatalogService, MockNavigationCatalogService>();
+        services.AddSingleton<IDashboardService, MockDashboardService>();
+        services.AddSingleton<IBookDialogService, WpfBookDialogService>();
+        services.AddSingleton<ICopyService, MockCopyService>();
+        services.AddSingleton<ICopyDialogService, WpfCopyDialogService>();
+        services.AddSingleton<IMemberService, MockMemberService>();
+        services.AddSingleton<IMemberDialogService, WpfMemberDialogService>();
+        services.AddSingleton<ILoanService, MockLoanService>();
+        services.AddSingleton<ILoanDialogService, WpfLoanDialogService>();
+        services.AddSingleton<ISearchStateService, SearchStateService>();
+        services.AddSingleton<IUserFacingErrorReporter, UserFacingErrorReporter>();
+        services.AddSingleton<INavigationViewModelFactory, NavigationViewModelFactory>();
+
+        services.AddSingleton<DashboardViewModel>();
+        services.AddSingleton<CatalogViewModel>();
+        services.AddSingleton<CopiesViewModel>();
+        services.AddSingleton<MembersViewModel>();
+        services.AddSingleton<LoansViewModel>();
+        services.AddTransient<LoanEditorViewModel>();
+        services.AddTransient<LoanDetailsViewModel>();
+        services.AddTransient<MemberDetailsViewModel>();
+        services.AddSingleton<MainWindowViewModel>();
+
+        return services.BuildServiceProvider();
+    }
+}

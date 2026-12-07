@@ -1,0 +1,104 @@
+<Window x:Class="BiblioFlow.Desktop.Views.MemberDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:BiblioFlow.Desktop.Controls"
+        Title="{StaticResource MemberDetailsTitle}"
+        Width="580"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource WorkspaceBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+    <Window.Resources>
+        <controls:BoolToVisibilityConverter x:Key="BoolToVisConverter" />
+        <controls:BoolToVisibilityConverter x:Key="InverseBoolToVisConverter" Invert="True" />
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1" Padding="24,20">
+            <StackPanel>
+                <TextBlock Text="{Binding Member.FullName}" Style="{StaticResource PageTitleStyle}" FontSize="19" />
+                <TextBlock Text="{Binding Member.EmailDisplay}" FontSize="13.5"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Margin="24,18,24,20" Style="{StaticResource CardBorderStyle}" Padding="18,16">
+            <StackPanel>
+                <TextBlock Text="{StaticResource MemberUuidLabel}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Member.Id}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,14" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{StaticResource MemberRoleHeader}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Member.RoleLabel}" FontSize="13.5"
+                                   Visibility="{Binding CanChangeRoles, Converter={StaticResource InverseBoolToVisConverter}}" />
+                        <ComboBox Height="36" ItemsSource="{Binding Roles}"
+                                  SelectedItem="{Binding SelectedRole, Mode=TwoWay}"
+                                  Visibility="{Binding CanChangeRoles, Converter={StaticResource BoolToVisConverter}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{StaticResource MemberStatusHeader}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Member.StatusLabel}" FontSize="13.5" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock Text="{StaticResource MemberSinceLabel}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" Margin="0,14,0,0" />
+                <TextBlock Text="{Binding CreatedAtFormatted}" FontSize="13.5" />
+                <Border BorderThickness="1"
+                        CornerRadius="8" Padding="11,8" Margin="0,14,0,0"
+                        Visibility="{Binding HasFeedback, Converter={StaticResource BoolToVisConverter}}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Background" Value="{StaticResource SuccessSoftBrush}" />
+                            <Setter Property="BorderBrush" Value="#BBF7D0" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFeedbackError}" Value="True">
+                                    <Setter Property="Background" Value="{StaticResource DangerSoftBrush}" />
+                                    <Setter Property="BorderBrush" Value="#FECACA" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <TextBlock Text="{Binding FeedbackMessage}" FontSize="12.5" TextWrapping="Wrap">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{StaticResource SuccessBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsFeedbackError}" Value="True">
+                                        <Setter Property="Foreground" Value="{StaticResource DangerBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Border>
+                <ProgressBar Height="4" IsIndeterminate="True" Margin="0,12,0,0"
+                             Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisConverter}}" />
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0" Padding="24,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource PrimaryButtonStyle}" Content="{StaticResource SaveRole}"
+                        Command="{Binding SaveRoleCommand}" IsEnabled="{Binding CanSaveRole}"
+                        Visibility="{Binding CanChangeRoles, Converter={StaticResource BoolToVisConverter}}"
+                        Margin="0,0,10,0" />
+                <Button Style="{StaticResource SecondaryButtonStyle}" Content="{StaticResource Close}"
+                        IsDefault="True" Command="{Binding CloseCommand}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

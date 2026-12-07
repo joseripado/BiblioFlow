@@ -1,0 +1,124 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:system="clr-namespace:System;assembly=mscorlib">
+    <!-- Main window -->
+    <system:String x:Key="MainWindowTitle">BiblioFlow Desktop - Library Management</system:String>
+    <system:String x:Key="LibraryManagement">LIBRARY MANAGEMENT</system:String>
+    <system:String x:Key="LocalMockEnvironment">Local environment - Mock</system:String>
+    <system:String x:Key="GlobalSearchPlaceholder">Search by member, book, code or ISBN...</system:String>
+    <system:String x:Key="ClearSearch">Clear search</system:String>
+
+    <!-- Dashboard -->
+    <system:String x:Key="DashboardOverview">Library overview</system:String>
+    <system:String x:Key="Refresh">Refresh</system:String>
+    <system:String x:Key="GoToLoans">Go to Loans</system:String>
+    <system:String x:Key="RecentLoans">Recent Loans</system:String>
+    <system:String x:Key="ViewAll">View all</system:String>
+    <system:String x:Key="MemberHeader">MEMBER</system:String>
+    <system:String x:Key="BookHeader">BOOK</system:String>
+    <system:String x:Key="LoanDateHeader">LOAN</system:String>
+    <system:String x:Key="DueDateHeader">EXPECTED RETURN</system:String>
+    <system:String x:Key="StatusHeader">STATUS</system:String>
+    <system:String x:Key="NoMatchingLoans">No loans match the current filter.</system:String>
+    <system:String x:Key="TryChangingLoanFilter">Try changing the selected status or clearing the search.</system:String>
+    <system:String x:Key="LocalDemoData">Local demonstration data - Standard loan period: 14 days</system:String>
+    <system:String x:Key="OperationalNotices">Operational Notices</system:String>
+    <system:String x:Key="RecentActivity">Recent Activity</system:String>
+
+    <!-- Catalog -->
+    <system:String x:Key="CatalogSearchPlaceholder">Search the catalog by title, author or ISBN...</system:String>
+    <system:String x:Key="ClearFilters">Clear Filters</system:String>
+    <system:String x:Key="NewBook">New Book</system:String>
+    <system:String x:Key="CatalogWorks">Catalog Works</system:String>
+    <system:String x:Key="CatalogSortHint">Click a header to sort - Double-click to view details</system:String>
+    <system:String x:Key="TitleHeader">TITLE</system:String>
+    <system:String x:Key="AuthorHeader">AUTHOR</system:String>
+    <system:String x:Key="CategoryHeader">CATEGORY</system:String>
+    <system:String x:Key="PublisherHeader">PUBLISHER</system:String>
+    <system:String x:Key="YearHeader">YEAR</system:String>
+    <system:String x:Key="ActionsHeader">ACTIONS</system:String>
+    <system:String x:Key="ViewDetails">View details</system:String>
+    <system:String x:Key="EditBook">Edit book</system:String>
+    <system:String x:Key="DeleteBook">Delete book</system:String>
+    <system:String x:Key="View">View</system:String>
+    <system:String x:Key="Edit">Edit</system:String>
+    <system:String x:Key="NoBooksFound">No books match the selected criteria.</system:String>
+    <system:String x:Key="ClearFiltersOrAddBook">Clear the active filters or register a new catalog title.</system:String>
+    <system:String x:Key="RowsPerPage">Rows per page:</system:String>
+    <system:String x:Key="Previous">Previous</system:String>
+    <system:String x:Key="Next">Next</system:String>
+    <system:String x:Key="CloseNotice">Close notice</system:String>
+
+    <!-- Book editor and details -->
+    <system:String x:Key="BookTitleLabel">Title *</system:String>
+    <system:String x:Key="AuthorsLabel">Author / Authors *</system:String>
+    <system:String x:Key="PublicationYearLabel">Publication Year</system:String>
+    <system:String x:Key="CategoryLabel">Category</system:String>
+    <system:String x:Key="LanguageLabel">Language</system:String>
+    <system:String x:Key="PublisherLabel">Publisher</system:String>
+    <system:String x:Key="CoverUrlLabel">Cover URL (HTTPS, optional)</system:String>
+    <system:String x:Key="DescriptionLabel">Description / Synopsis</system:String>
+    <system:String x:Key="Cancel">Cancel</system:String>
+    <system:String x:Key="BookDetailsTitle">Book Details</system:String>
+    <system:String x:Key="CopyAvailabilityReference">Physical Copy Availability (Reference)</system:String>
+    <system:String x:Key="Cover">Cover:</system:String>
+    <system:String x:Key="CreatedAt">Created:</system:String>
+    <system:String x:Key="UpdatedAt">Updated:</system:String>
+    <system:String x:Key="Close">Close</system:String>
+
+    <!-- Delete confirmation -->
+    <system:String x:Key="ConfirmDeletion">Confirm Deletion</system:String>
+
+    <!-- Provisional modules -->
+    <system:String x:Key="ReturnToDashboard">Return to Dashboard</system:String>
+    <system:String x:Key="PlannedCapabilities">Planned Capabilities</system:String>
+
+    <!-- Members -->
+    <system:String x:Key="MembersSearchPlaceholder">Search by member name or email...</system:String>
+    <system:String x:Key="MembersTitle">Members</system:String>
+    <system:String x:Key="MembersSortHint">Click a header to sort - Double-click to view details</system:String>
+    <system:String x:Key="LoadingMembers">Loading members...</system:String>
+    <system:String x:Key="MemberNameHeader">FULL NAME</system:String>
+    <system:String x:Key="MemberEmailHeader">EMAIL</system:String>
+    <system:String x:Key="MemberIdHeader">MEMBER UUID</system:String>
+    <system:String x:Key="MemberRoleHeader">ROLE</system:String>
+    <system:String x:Key="MemberStatusHeader">STATUS</system:String>
+    <system:String x:Key="ViewMemberDetails">View member details</system:String>
+    <system:String x:Key="NoMembersFound">No members match the selected criteria.</system:String>
+    <system:String x:Key="NoMembersHint">Clear the active filters and try again.</system:String>
+    <system:String x:Key="MemberDetailsTitle">Member Details</system:String>
+    <system:String x:Key="MemberUuidLabel">Member UUID</system:String>
+    <system:String x:Key="MemberSinceLabel">Member since</system:String>
+    <system:String x:Key="SaveRole">Save Role</system:String>
+
+    <!-- Loans -->
+    <system:String x:Key="LoansSearchPlaceholder">Search by member, book or inventory code...</system:String>
+    <system:String x:Key="LoansTitle">Loans</system:String>
+    <system:String x:Key="LoansSortHint">Click a header to sort - Double-click to view details</system:String>
+    <system:String x:Key="LoadingLoans">Loading loans...</system:String>
+    <system:String x:Key="LoanInventoryHeader">INVENTORY CODE</system:String>
+    <system:String x:Key="LoanDateColumnHeader">LOAN DATE</system:String>
+    <system:String x:Key="LoanDueDateColumnHeader">DUE DATE</system:String>
+    <system:String x:Key="LoanReturnDateHeader">RETURN DATE</system:String>
+    <system:String x:Key="LoanStatusHeader">STATUS</system:String>
+    <system:String x:Key="LoanOverdueOnly">Overdue only</system:String>
+    <system:String x:Key="NewLoan">New Loan</system:String>
+    <system:String x:Key="NoLoansFound">No loans match the selected criteria.</system:String>
+    <system:String x:Key="NoLoansHint">Clear the active filters or create a new loan.</system:String>
+    <system:String x:Key="CreateFirstLoan">Create Loan</system:String>
+    <system:String x:Key="CreateLoanTitle">Create Loan</system:String>
+    <system:String x:Key="CreateLoanSubtitle">Select an active member, an available copy and the loan dates.</system:String>
+    <system:String x:Key="BorrowerLabel">Active Member *</system:String>
+    <system:String x:Key="AvailableCopyLabel">Available Physical Copy *</system:String>
+    <system:String x:Key="LoanDateLabel">Loan Date *</system:String>
+    <system:String x:Key="DueDateLabel">Due Date *</system:String>
+    <system:String x:Key="NoActiveMembers">No active members are available.</system:String>
+    <system:String x:Key="NoAvailableCopies">No available physical copies were found.</system:String>
+    <system:String x:Key="LoanDetailsTitle">Loan Details</system:String>
+    <system:String x:Key="LoanIdLabel">Loan ID</system:String>
+    <system:String x:Key="InventoryCodeLabel">Inventory Code</system:String>
+    <system:String x:Key="BookTitleLabelDetails">Book Title</system:String>
+    <system:String x:Key="LoanStatusLabel">Loan Status</system:String>
+    <system:String x:Key="ReturnDateLabel">Return Date</system:String>
+    <system:String x:Key="RegisterReturn">Register Return</system:String>
+</ResourceDictionary>

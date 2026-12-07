@@ -1,0 +1,178 @@
+<Window x:Class="BiblioFlow.Desktop.Views.BookDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:BiblioFlow.Desktop.Controls"
+        Title="{StaticResource BookDetailsTitle}"
+        Width="580"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource WorkspaceBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+
+    <Window.Resources>
+        <controls:BoolToVisibilityConverter x:Key="BoolToVisConverter" />
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Cabecera -->
+        <Border Grid.Row="0"
+                Background="#FFFFFF"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="24,20">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0"
+                        Width="48"
+                        Height="48"
+                        CornerRadius="10"
+                        Background="{StaticResource PrimarySoftBrush}"
+                        VerticalAlignment="Top"
+                        Margin="0,0,16,0">
+                    <Path Width="22"
+                          Height="22"
+                          Stretch="Uniform"
+                          Fill="{StaticResource PrimaryBrush}"
+                          Data="{StaticResource IconCatalog}" />
+                </Border>
+
+                <StackPanel Grid.Column="1">
+                    <Border Background="{StaticResource PrimarySoftBrush}"
+                            CornerRadius="6"
+                            Padding="8,3"
+                            HorizontalAlignment="Left"
+                            Margin="0,0,0,6">
+                        <TextBlock Text="{Binding Book.CategoryName}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource PrimaryBrush}" />
+                    </Border>
+                    <TextBlock Text="{Binding Book.Title}"
+                               Style="{StaticResource PageTitleStyle}"
+                               FontSize="19"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Book.Authors}"
+                               FontSize="13.5"
+                               FontWeight="Medium"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Margin="0,3,0,0"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Ficha técnica -->
+        <StackPanel Grid.Row="1" Margin="24,18,24,20">
+            <Border Style="{StaticResource CardBorderStyle}" Padding="18,16" Margin="0,0,0,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="12" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.Column="0">
+                        <TextBlock Text="ISBN" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Book.Isbn}" FontSize="13.5" FontWeight="SemiBold" Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="0" Grid.Column="2">
+                        <TextBlock Text="{StaticResource PublisherLabel}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Book.PublisherDisplay}" FontSize="13.5" Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2" Grid.Column="0">
+                        <TextBlock Text="{StaticResource PublicationYearLabel}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Book.PublicationYearDisplay}" FontSize="13.5" Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2" Grid.Column="2">
+                        <TextBlock Text="{StaticResource LanguageLabel}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding LanguageDisplay}" FontSize="13.5" Margin="0,2,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="4" Grid.Column="0" Grid.ColumnSpan="3">
+                        <TextBlock Text="{StaticResource CopyAvailabilityReference}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding CopiesSummary}"
+                                   FontSize="13.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource SuccessBrush}"
+                                   Margin="0,2,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}" Padding="18,16">
+                <StackPanel>
+                    <TextBlock Text="{StaticResource DescriptionLabel}"
+                               Style="{StaticResource CaptionTextStyle}"
+                               FontWeight="SemiBold"
+                               Margin="0,0,0,6" />
+                    <TextBlock Text="{Binding Book.DescriptionDisplay}"
+                               FontSize="13"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               LineHeight="19" />
+
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,10,0,0"
+                                Visibility="{Binding HasCoverUrl, Converter={StaticResource BoolToVisConverter}}">
+                        <TextBlock Text="{StaticResource Cover}" Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Book.CoverImageUrl}" Style="{StaticResource CaptionTextStyle}" TextTrimming="CharacterEllipsis" MaxWidth="430" />
+                    </StackPanel>
+
+                    <Grid Margin="0,12,0,0">
+                        <TextBlock HorizontalAlignment="Left" Style="{StaticResource CaptionTextStyle}">
+                            <Run Text="{StaticResource CreatedAt}" />
+                            <Run Text="{Binding CreatedAtFormatted, Mode=OneWay}" />
+                        </TextBlock>
+                        <TextBlock HorizontalAlignment="Right" Style="{StaticResource CaptionTextStyle}">
+                            <Run Text="{StaticResource UpdatedAt}" />
+                            <Run Text="{Binding UpdatedAtFormatted, Mode=OneWay}" />
+                        </TextBlock>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Pie -->
+        <Border Grid.Row="2"
+                Background="#FFFFFF"
+                BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="24,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource SecondaryButtonStyle}"
+                        Content="{StaticResource EditBook}"
+                        Command="{Binding EditCommand}"
+                        Margin="0,0,10,0" />
+                <Button Style="{StaticResource PrimaryButtonStyle}"
+                        Content="{StaticResource Close}"
+                        IsDefault="True"
+                        IsCancel="True"
+                        Command="{Binding CloseCommand}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

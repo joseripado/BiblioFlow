@@ -1,0 +1,89 @@
+<Window x:Class="BiblioFlow.Desktop.Views.LoanDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:BiblioFlow.Desktop.Controls"
+        Title="{StaticResource LoanDetailsTitle}"
+        Width="580"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource WorkspaceBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+    <Window.Resources>
+        <controls:BoolToVisibilityConverter x:Key="BoolToVisConverter" />
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1" Padding="24,20">
+            <StackPanel>
+                <TextBlock Text="{Binding Loan.MemberName}" Style="{StaticResource PageTitleStyle}" FontSize="19" />
+                <TextBlock Text="{Binding Loan.MemberEmail}" FontSize="13.5"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Margin="24,18,24,20" Style="{StaticResource CardBorderStyle}" Padding="18,16">
+            <StackPanel>
+                <TextBlock Text="{StaticResource LoanIdLabel}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loan.Id}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,14" />
+                <TextBlock Text="{StaticResource BookTitleLabelDetails}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loan.BookTitle}" FontSize="14" TextWrapping="Wrap" Margin="0,2,0,12" />
+                <TextBlock Text="{StaticResource InventoryCodeLabel}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Loan.InventoryCode}" FontSize="13.5" Margin="0,2,0,12" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{StaticResource LoanDateLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding LoanDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{StaticResource DueDateLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding DueDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                </Grid>
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{StaticResource LoanStatusLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Loan.StatusLabel}" FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{StaticResource ReturnDateLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding ReturnDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0" Padding="24,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource PrimaryButtonStyle}" Content="{StaticResource RegisterReturn}"
+                        Command="{Binding RegisterReturnCommand}"
+                        Visibility="{Binding CanRegisterReturn, Converter={StaticResource BoolToVisConverter}}"
+                        Margin="0,0,10,0" />
+                <Button Style="{StaticResource SecondaryButtonStyle}" Content="{StaticResource Close}"
+                        IsDefault="True" Command="{Binding CloseCommand}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

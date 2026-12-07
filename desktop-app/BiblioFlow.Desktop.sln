@@ -1,0 +1,27 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.12.35527.113
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BiblioFlow.Desktop", "BiblioFlow.Desktop.csproj", "{B7E4F2C1-8A3D-4E5F-9B1A-2C3D4E5F6A7B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "BiblioFlow.Desktop.Tests", "BiblioFlow.Desktop.Tests\BiblioFlow.Desktop.Tests.csproj", "{D6A6F3C8-2A3B-4D1F-9C2E-7B8A1D3F4E5A}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B7E4F2C1-8A3D-4E5F-9B1A-2C3D4E5F6A7B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7E4F2C1-8A3D-4E5F-9B1A-2C3D4E5F6A7B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7E4F2C1-8A3D-4E5F-9B1A-2C3D4E5F6A7B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7E4F2C1-8A3D-4E5F-9B1A-2C3D4E5F6A7B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D6A6F3C8-2A3B-4D1F-9C2E-7B8A1D3F4E5A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D6A6F3C8-2A3B-4D1F-9C2E-7B8A1D3F4E5A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D6A6F3C8-2A3B-4D1F-9C2E-7B8A1D3F4E5A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D6A6F3C8-2A3B-4D1F-9C2E-7B8A1D3F4E5A}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

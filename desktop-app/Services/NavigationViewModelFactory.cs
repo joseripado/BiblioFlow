@@ -22,6 +22,8 @@ public sealed class NavigationViewModelFactory(
             return serviceProvider.GetRequiredService<ReservationsViewModel>();
         if (section == NavigationSection.Sanctions)
             return serviceProvider.GetRequiredService<SanctionsViewModel>();
+        if (section == NavigationSection.Reports)
+            return serviceProvider.GetRequiredService<ReportsViewModel>();
         var overview = navigationService.GetModuleOverview(section);
         return new SectionPlaceholderViewModel(overview, navigateAction);
     }

@@ -178,4 +178,18 @@
     <system:String x:Key="SanctionEndLabel">Ends</system:String>
     <system:String x:Key="SanctionLoanIdLabel">Source Loan ID</system:String>
     <system:String x:Key="SanctionCopyLabel">Physical Copy</system:String>
+
+    <!-- Reports -->
+    <system:String x:Key="ReportFromLabel">From</system:String>
+    <system:String x:Key="ReportThroughLabel">Through</system:String>
+    <system:String x:Key="LoadingReport">Loading report...</system:String>
+    <system:String x:Key="ReportsSortHint">Click a header to sort</system:String>
+    <system:String x:Key="NoReportRows">No report data matches the selected criteria.</system:String>
+    <system:String x:Key="NoReportRowsHint">Clear the filters or choose a wider date range.</system:String>
+    <system:String x:Key="ReportItemHeader">ITEM</system:String>
+    <system:String x:Key="ReportDetailsHeader">DETAILS</system:String>
+    <system:String x:Key="ReportDateHeader">ACTIVITY DATE</system:String>
+    <system:String x:Key="ReportStatusHeader">STATUS</system:String>
+    <system:String x:Key="ReportCountHeader">COUNT</system:String>
+    <system:String x:Key="ReportAdditionalHeader">ADDITIONAL</system:String>
 </ResourceDictionary>

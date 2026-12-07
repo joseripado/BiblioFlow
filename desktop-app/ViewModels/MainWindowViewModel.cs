@@ -146,14 +146,18 @@ public sealed class MainWindowViewModel : ObservableObject
 
     private void SwitchToSection(NavigationSection section)
     {
+        var isNewViewModel = false;
         if (!_sectionCache.TryGetValue(section, out var vm))
         {
             vm = _viewModelFactory.CreatePlaceholder(section, NavigateTo);
             _sectionCache[section] = vm;
+            isNewViewModel = true;
         }
 
         CurrentViewModel = vm;
         CurrentViewModel.OnSearchQueryChanged(_searchQuery);
+        if (isNewViewModel && vm is ReportsViewModel reportsViewModel)
+            _ = reportsViewModel.InitializeAsync();
         OnPropertyChanged(nameof(CurrentSectionTitle));
         OnPropertyChanged(nameof(CurrentSectionSubtitle));
     }

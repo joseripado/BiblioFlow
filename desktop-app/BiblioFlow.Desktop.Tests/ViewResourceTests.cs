@@ -24,6 +24,9 @@ public sealed class ViewResourceTests
                 var loanEditor = new LoanEditorWindow();
                 Assert.IsType<BoolToVisibilityConverter>(
                     loanEditor.Resources["InverseBoolToVisConverter"]);
+
+                Assert.IsType<SanctionsView>(new SanctionsView());
+                Assert.IsType<ReportsView>(new ReportsView());
             }
             catch (Exception exception)
             {

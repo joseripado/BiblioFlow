@@ -141,6 +141,40 @@ public sealed class MockMemberService : IMemberService
         }
     }
 
+    public Task<MemberProfile> SynchronizeSanctionStatusAsync(
+        Guid id,
+        bool hasActiveSanction,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        lock (_sync)
+        {
+            var index = _members.FindIndex(member => member.Id == id);
+            if (index < 0)
+                throw new KeyNotFoundException("The selected member could not be found.");
+
+            var current = _members[index];
+            if (current.Status == ProfileStatus.Deregistered)
+                return Task.FromResult(current);
+
+            var status = hasActiveSanction ? ProfileStatus.Sanctioned : ProfileStatus.Active;
+            if (current.Status == status)
+                return Task.FromResult(current);
+
+            var updated = new MemberProfile
+            {
+                Id = current.Id,
+                FullName = current.FullName,
+                Email = current.Email,
+                Role = current.Role,
+                Status = status,
+                CreatedAt = current.CreatedAt
+            };
+            _members[index] = updated;
+            return Task.FromResult(updated);
+        }
+    }
+
     private static void ValidateQuery(MemberQuery query)
     {
         if (query.Page < 1)

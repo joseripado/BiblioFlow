@@ -1,0 +1,122 @@
+<Window x:Class="BiblioFlow.Desktop.Views.SanctionDetailsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{StaticResource SanctionDetailsTitle}"
+        Width="620"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{StaticResource WorkspaceBackgroundBrush}"
+        FontFamily="{StaticResource PrimaryFontFamily}">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,0,0,1" Padding="24,20">
+            <StackPanel>
+                <TextBlock Text="{Binding Sanction.MemberName}" Style="{StaticResource PageTitleStyle}"
+                           FontSize="19" />
+                <TextBlock Text="{Binding Sanction.MemberEmail}" FontSize="13.5"
+                           Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="1" Margin="24,18,24,20" Style="{StaticResource CardBorderStyle}" Padding="18,16">
+            <StackPanel>
+                <TextBlock Text="{StaticResource SanctionIdLabel}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Sanction.Id}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,14" />
+                <TextBlock Text="{StaticResource SanctionReasonLabel}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Sanction.Reason}" FontSize="14" TextWrapping="Wrap"
+                           Margin="0,2,0,14" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{StaticResource SanctionStatusLabel}"
+                                   Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Sanction.StatusLabel}" FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{StaticResource MemberStatusHeader}"
+                                   Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Sanction.MemberStatusLabel}" FontSize="13.5" />
+                    </StackPanel>
+                </Grid>
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{StaticResource SanctionStartLabel}"
+                                   Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Sanction.StartDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{StaticResource SanctionEndLabel}"
+                                   Style="{StaticResource CaptionTextStyle}" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Sanction.EndDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                </Grid>
+                <Separator Margin="0,14,0,12" />
+                <TextBlock Text="{StaticResource SanctionLoanIdLabel}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Sanction.LoanId}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,10" />
+                <TextBlock Text="{StaticResource BookTitleLabelDetails}" Style="{StaticResource CaptionTextStyle}"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="{Binding Sanction.BookTitle}" FontSize="14" TextWrapping="Wrap"
+                           Margin="0,2,0,10" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{StaticResource LoanDateLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding LoanDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{StaticResource DueDateLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding DueDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                </Grid>
+                <Grid Margin="0,12,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{StaticResource ReturnDateLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding ReturnDateFormatted}" FontSize="13.5" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{StaticResource SanctionCopyLabel}" Style="{StaticResource CaptionTextStyle}"
+                                   FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding Sanction.InventoryCode}" FontSize="13.5" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
+                BorderThickness="0,1,0,0" Padding="24,14">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource SecondaryButtonStyle}" Content="{StaticResource Close}"
+                        IsDefault="True" Command="{Binding CloseCommand}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

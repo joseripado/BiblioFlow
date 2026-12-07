@@ -33,6 +33,9 @@ public static class CompositionRoot
         services.AddSingleton<ILoanDialogService, WpfLoanDialogService>();
         services.AddSingleton<IReservationService, MockReservationService>();
         services.AddSingleton<IReservationDialogService, WpfReservationDialogService>();
+        services.AddSingleton<MockSanctionStore>();
+        services.AddSingleton<ISanctionService, MockSanctionService>();
+        services.AddSingleton<ISanctionDialogService, WpfSanctionDialogService>();
         services.AddSingleton<ISearchStateService, SearchStateService>();
         services.AddSingleton<IUserFacingErrorReporter, UserFacingErrorReporter>();
         services.AddSingleton<INavigationViewModelFactory, NavigationViewModelFactory>();
@@ -43,10 +46,12 @@ public static class CompositionRoot
         services.AddSingleton<MembersViewModel>();
         services.AddSingleton<LoansViewModel>();
         services.AddSingleton<ReservationsViewModel>();
+        services.AddSingleton<SanctionsViewModel>();
         services.AddTransient<LoanEditorViewModel>();
         services.AddTransient<LoanDetailsViewModel>();
         services.AddTransient<ReservationEditorViewModel>();
         services.AddTransient<ReservationDetailsViewModel>();
+        services.AddTransient<SanctionDetailsViewModel>();
         services.AddTransient<MemberDetailsViewModel>();
         services.AddSingleton<MainWindowViewModel>();
 

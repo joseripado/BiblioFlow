@@ -10,6 +10,8 @@ public sealed class MockLoanService : ILoanService
     private readonly IMemberService _memberService;
     private readonly IReservationService _reservationService;
     private readonly IUserSessionService _userSessionService;
+    private readonly MockSanctionStore _sanctionStore;
+    private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _initializationGate = new(1, 1);
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly List<Loan> _loans = [];
@@ -19,12 +21,16 @@ public sealed class MockLoanService : ILoanService
         ICopyService copyService,
         IMemberService memberService,
         IUserSessionService userSessionService,
-        IReservationService reservationService)
+        IReservationService reservationService,
+        MockSanctionStore sanctionStore,
+        TimeProvider timeProvider)
     {
         _copyService = copyService ?? throw new ArgumentNullException(nameof(copyService));
         _memberService = memberService ?? throw new ArgumentNullException(nameof(memberService));
         _userSessionService = userSessionService ?? throw new ArgumentNullException(nameof(userSessionService));
         _reservationService = reservationService ?? throw new ArgumentNullException(nameof(reservationService));
+        _sanctionStore = sanctionStore ?? throw new ArgumentNullException(nameof(sanctionStore));
+        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
     }
 
     public async Task<PagedResult<LoanListItem>> GetLoansAsync(
@@ -250,7 +256,8 @@ public sealed class MockLoanService : ILoanService
 
             var copy = await _copyService.GetCopyByIdAsync(loan.CopyId, cancellationToken)
                 ?? throw new KeyNotFoundException("The physical copy associated with this loan could not be found.");
-            var returnDate = DateTime.Now;
+            var returnInstant = _timeProvider.GetUtcNow();
+            var returnDate = returnInstant.LocalDateTime;
             if (returnDate < loan.LoanDate)
                 throw new InvalidOperationException("The return date cannot be earlier than the loan date.");
 
@@ -271,6 +278,14 @@ public sealed class MockLoanService : ILoanService
             loan.ReturnDate = returnDate;
             loan.Status = LoanStatus.Returned;
             loan.UpdatedAt = returnDate;
+            var sanction = _sanctionStore.CreateForLateReturn(loan, returnInstant);
+            if (sanction is not null)
+            {
+                await _memberService.SynchronizeSanctionStatusAsync(
+                    loan.MemberId,
+                    hasActiveSanction: true,
+                    CancellationToken.None);
+            }
             await _reservationService.DispatchPendingReservationsAsync(copy.BookId, CancellationToken.None);
             return loan.Clone();
         }
@@ -324,11 +339,52 @@ public sealed class MockLoanService : ILoanService
                 }
             }
 
+            SeedSanctionHistory(members, copies);
             Volatile.Write(ref _initialized, true);
         }
         finally
         {
             _initializationGate.Release();
+        }
+    }
+
+    private void SeedSanctionHistory(
+        IReadOnlyList<MemberProfile> members,
+        IReadOnlyList<BookCopy> copies)
+    {
+        var sanctionedMembers = members
+            .Where(member => member.Status == ProfileStatus.Sanctioned)
+            .OrderBy(member => member.FullName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        var historicalCopies = copies
+            .OrderBy(copy => copy.InventoryCode, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (historicalCopies.Length == 0)
+            return;
+
+        var now = _timeProvider.GetUtcNow();
+        for (var index = 0; index < sanctionedMembers.Length; index++)
+        {
+            var returnedAt = now.AddDays(-index - 1);
+            var lateDays = index + 4;
+            var dueAt = returnedAt.AddDays(-lateDays);
+            var loanDate = dueAt.AddDays(-14).LocalDateTime;
+            var dueDate = dueAt.LocalDateTime;
+            var returnDate = returnedAt.LocalDateTime;
+            var loan = new Loan
+            {
+                Id = Guid.NewGuid(),
+                MemberId = sanctionedMembers[index].Id,
+                CopyId = historicalCopies[index % historicalCopies.Length].Id,
+                LoanDate = loanDate,
+                DueDate = dueDate,
+                ReturnDate = returnDate,
+                Status = LoanStatus.Returned,
+                CreatedAt = loanDate,
+                UpdatedAt = returnDate
+            };
+            _loans.Add(loan);
+            _sanctionStore.CreateForLateReturn(loan, returnedAt);
         }
     }
 

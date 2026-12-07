@@ -155,4 +155,27 @@
     <system:String x:Key="AssignedCopyLabel">Assigned Copy</system:String>
     <system:String x:Key="QueuePositionLabel">Queue Position</system:String>
     <system:String x:Key="ReservationManagedCopyStatus">Copy availability is managed by reservation processing.</system:String>
+
+    <!-- Sanctions -->
+    <system:String x:Key="SanctionsSearchPlaceholder">Search by member, book, inventory code or reason...</system:String>
+    <system:String x:Key="SanctionsTitle">Sanctions</system:String>
+    <system:String x:Key="SanctionsSortHint">Click a header to sort - Double-click to view details</system:String>
+    <system:String x:Key="LoadingSanctions">Loading sanctions...</system:String>
+    <system:String x:Key="SanctionsPolicyNote">Sanctions are generated for late returns and expire through scheduled maintenance.</system:String>
+    <system:String x:Key="SanctionInventoryHeader">INVENTORY CODE</system:String>
+    <system:String x:Key="SanctionStartHeader">START DATE</system:String>
+    <system:String x:Key="SanctionEndHeader">END DATE</system:String>
+    <system:String x:Key="SanctionStatusHeader">STATUS</system:String>
+    <system:String x:Key="SanctionStartFromLabel">Start date from</system:String>
+    <system:String x:Key="SanctionStartThroughLabel">Start date through</system:String>
+    <system:String x:Key="NoSanctionsFound">No sanctions match the selected criteria.</system:String>
+    <system:String x:Key="NoSanctionsHint">Clear the active filters and try again.</system:String>
+    <system:String x:Key="SanctionDetailsTitle">Sanction Details</system:String>
+    <system:String x:Key="SanctionIdLabel">Sanction ID</system:String>
+    <system:String x:Key="SanctionReasonLabel">Reason</system:String>
+    <system:String x:Key="SanctionStatusLabel">Sanction Status</system:String>
+    <system:String x:Key="SanctionStartLabel">Starts</system:String>
+    <system:String x:Key="SanctionEndLabel">Ends</system:String>
+    <system:String x:Key="SanctionLoanIdLabel">Source Loan ID</system:String>
+    <system:String x:Key="SanctionCopyLabel">Physical Copy</system:String>
 </ResourceDictionary>

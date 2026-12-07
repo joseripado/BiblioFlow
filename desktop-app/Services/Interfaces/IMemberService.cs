@@ -15,4 +15,8 @@ public interface IMemberService
         Guid id,
         ProfileRole role,
         CancellationToken cancellationToken = default);
+    Task<MemberProfile> SynchronizeSanctionStatusAsync(
+        Guid id,
+        bool hasActiveSanction,
+        CancellationToken cancellationToken = default);
 }

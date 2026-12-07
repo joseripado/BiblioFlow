@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabaseClient'
+import { fetchAvailability } from '../lib/availability'
+import { useAuth } from '../lib/AuthContext'
 
 const STATUS_LABELS = {
   available: 'Available',
@@ -12,36 +14,74 @@ const STATUS_LABELS = {
 
 export default function WorkDetail() {
   const { id } = useParams()
+  const { session, profile } = useAuth()
   const [book, setBook] = useState(null)
   const [categoryName, setCategoryName] = useState('')
+  const [availableCount, setAvailableCount] = useState(0)
+  const [copies, setCopies] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  const [reserving, setReserving] = useState(false)
+  const [reserveMsg, setReserveMsg] = useState(null)
+  const [reserveError, setReserveError] = useState(null)
+
+  const isStaff = profile?.role === 'librarian' || profile?.role === 'admin'
+  const isMember = profile?.role === 'member'
+
   useEffect(() => {
     async function load() {
-      const { data, error } = await supabase
-        .from('books')
-        .select('*, copies(id, inventory_code, location, status)')
-        .eq('id', id)
-        .maybeSingle()
-
-      if (error) {
-        setError(error.message)
-      } else {
+      try {
+        const { data, error } = await supabase
+          .from('books')
+          .select('*')
+          .eq('id', id)
+          .maybeSingle()
+        if (error) throw error
         setBook(data)
-        if (data?.category_id) {
-          const { data: cat } = await supabase
-            .from('categories')
-            .select('name')
-            .eq('id', data.category_id)
-            .maybeSingle()
-          setCategoryName(cat?.name ?? '')
+        if (data) {
+          const avail = await fetchAvailability([data.id])
+          setAvailableCount(avail[data.id] ?? 0)
+          if (data.category_id) {
+            const { data: cat } = await supabase
+              .from('categories')
+              .select('name')
+              .eq('id', data.category_id)
+              .maybeSingle()
+            setCategoryName(cat?.name ?? '')
+          }
         }
+      } catch (e) {
+        setError(e.message)
       }
       setLoading(false)
     }
     load()
   }, [id])
+
+  // Copy details (inventory code, location) are staff-only: RLS on `copies`.
+  useEffect(() => {
+    if (!isStaff) {
+      setCopies([])
+      return
+    }
+    supabase
+      .from('copies')
+      .select('id, inventory_code, location, status')
+      .eq('book_id', id)
+      .order('inventory_code')
+      .then(({ data }) => setCopies(data ?? []))
+  }, [id, isStaff])
+
+  async function handleReserve() {
+    setReserving(true)
+    setReserveError(null)
+    setReserveMsg(null)
+    const { error } = await supabase.rpc('create_reservation', { p_book_id: id })
+    if (error) setReserveError(error.message)
+    else setReserveMsg('Reservation created. You will be notified when a copy is ready.')
+    setReserving(false)
+  }
 
   if (loading) return <p>Loading work…</p>
   if (error) return <p className="error">Error: {error}</p>
@@ -52,11 +92,6 @@ export default function WorkDetail() {
       </p>
     )
   }
-
-  const copies = [...book.copies].sort((a, b) =>
-    a.inventory_code.localeCompare(b.inventory_code)
-  )
-  const availableCount = copies.filter((c) => c.status === 'available').length
 
   return (
     <section>
@@ -75,46 +110,67 @@ export default function WorkDetail() {
 
       {book.description && <p>{book.description}</p>}
 
-      <h2>Copies</h2>
+      <h2>Availability</h2>
       <p className={availableCount > 0 ? 'ok' : 'none'}>
-        {availableCount} of {copies.length} copies available
+        {availableCount > 0
+          ? `${availableCount} ${availableCount === 1 ? 'copy' : 'copies'} available`
+          : 'No copies available'}
       </p>
 
-      {copies.length === 0 ? (
-        <p>This work has no registered copies.</p>
-      ) : (
-        <table className="copies-table">
-          <thead>
-            <tr>
-              <th>Inventory code</th>
-              <th>Location</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {copies.map((c) => (
-              <tr key={c.id}>
-                <td>{c.inventory_code}</td>
-                <td>{c.location || '—'}</td>
-                <td>
-                  <span className={`badge badge-${c.status}`}>
-                    {STATUS_LABELS[c.status] ?? c.status}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {isStaff && (
+        <>
+          <h2>Copies (staff view)</h2>
+          {copies.length === 0 ? (
+            <p>This work has no registered copies.</p>
+          ) : (
+            <table className="copies-table">
+              <thead>
+                <tr>
+                  <th>Inventory code</th>
+                  <th>Location</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {copies.map((c) => (
+                  <tr key={c.id}>
+                    <td>{c.inventory_code}</td>
+                    <td>{c.location || '—'}</td>
+                    <td>
+                      <span className={`badge badge-${c.status}`}>
+                        {STATUS_LABELS[c.status] ?? c.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
       )}
 
       <div className="reserve-box">
         {availableCount > 0 ? (
           <p>Copies are available. You can borrow one at the library desk.</p>
+        ) : !session ? (
+          <p>
+            No copies are available right now.{' '}
+            <Link to="/login" state={{ from: `/books/${id}` }}>Log in</Link> to reserve this work.
+          </p>
+        ) : isStaff ? (
+          <p className="hint">No copies are available. Reservations are made by members.</p>
+        ) : isMember && profile.status !== 'active' ? (
+          <p className="error">
+            Your account is {profile.status}: you cannot make new reservations.
+          </p>
         ) : (
           <>
             <p>No copies are available right now.</p>
-            <button disabled>Reserve this work</button>
-            <p className="hint">Reservations will be enabled once login is implemented.</p>
+            <button onClick={handleReserve} disabled={reserving || !isMember}>
+              {reserving ? 'Reserving…' : 'Reserve this work'}
+            </button>
+            {reserveMsg && <p className="ok">{reserveMsg}</p>}
+            {reserveError && <p className="error">{reserveError}</p>}
           </>
         )}
       </div>

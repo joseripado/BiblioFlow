@@ -9,7 +9,7 @@ namespace BiblioFlow.Desktop;
 
 public static class CompositionRoot
 {
-    public static ServiceProvider Build()
+    public static ServiceProvider Build(string? applicationSettingsPath = null)
     {
         var services = new ServiceCollection();
 
@@ -22,6 +22,8 @@ public static class CompositionRoot
 
         services.AddSingleton<IBookService, MockBookService>();
         services.AddSingleton<IUserSessionService, MockUserSessionService>();
+        services.AddSingleton<IApplicationPreferencesService>(
+            _ => new LocalApplicationPreferencesService(applicationSettingsPath));
         services.AddSingleton<INavigationCatalogService, MockNavigationCatalogService>();
         services.AddSingleton<IDashboardService, MockDashboardService>();
         services.AddSingleton<IBookDialogService, WpfBookDialogService>();
@@ -49,6 +51,7 @@ public static class CompositionRoot
         services.AddSingleton<ReservationsViewModel>();
         services.AddSingleton<SanctionsViewModel>();
         services.AddSingleton<ReportsViewModel>();
+        services.AddSingleton<SettingsViewModel>();
         services.AddTransient<LoanEditorViewModel>();
         services.AddTransient<LoanDetailsViewModel>();
         services.AddTransient<ReservationEditorViewModel>();

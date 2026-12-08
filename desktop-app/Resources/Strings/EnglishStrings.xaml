@@ -192,4 +192,30 @@
     <system:String x:Key="ReportStatusHeader">STATUS</system:String>
     <system:String x:Key="ReportCountHeader">COUNT</system:String>
     <system:String x:Key="ReportAdditionalHeader">ADDITIONAL</system:String>
+
+    <!-- Settings -->
+    <system:String x:Key="SettingsOverview">Manage local workstation preferences and review application information.</system:String>
+    <system:String x:Key="SettingsPreferencesTitle">Application Preferences</system:String>
+    <system:String x:Key="SettingsPreferencesDescription">Choose which section opens when BiblioFlow Desktop starts.</system:String>
+    <system:String x:Key="SettingsStartupSectionLabel">Startup section</system:String>
+    <system:String x:Key="SettingsStartupSectionHelp">This preference is saved on this computer and applies the next time the application starts.</system:String>
+    <system:String x:Key="SettingsSavePreferences">Save Preferences</system:String>
+    <system:String x:Key="SettingsSaving">Saving preferences...</system:String>
+    <system:String x:Key="SettingsLoading">Loading settings...</system:String>
+    <system:String x:Key="SettingsProfileTitle">Signed-in Profile</system:String>
+    <system:String x:Key="SettingsProfileDescription">Profile information from the current local session. Editing requires an authenticated account service.</system:String>
+    <system:String x:Key="SettingsFullName">Full name</system:String>
+    <system:String x:Key="SettingsEmail">Email</system:String>
+    <system:String x:Key="SettingsRole">Role</system:String>
+    <system:String x:Key="SettingsBranch">Library branch</system:String>
+    <system:String x:Key="SettingsLanguageTitle">Interface Language</system:String>
+    <system:String x:Key="SettingsLanguageName">English</system:String>
+    <system:String x:Key="SettingsLanguageDescription">The desktop interface is currently available in English only.</system:String>
+    <system:String x:Key="SettingsAboutTitle">About BiblioFlow</system:String>
+    <system:String x:Key="SettingsApplicationName">Application</system:String>
+    <system:String x:Key="SettingsVersion">Version</system:String>
+    <system:String x:Key="SettingsSaveSuccess">Preferences saved on this computer.</system:String>
+    <system:String x:Key="SettingsLoadError">Could not load local preferences. Select a startup section and save to replace the invalid settings.</system:String>
+    <system:String x:Key="SettingsSaveError">Could not save preferences. Please try again.</system:String>
+    <system:String x:Key="SettingsCloseNotice">Close notification</system:String>
 </ResourceDictionary>

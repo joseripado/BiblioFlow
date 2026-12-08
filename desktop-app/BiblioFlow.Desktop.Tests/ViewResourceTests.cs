@@ -27,6 +27,7 @@ public sealed class ViewResourceTests
 
                 Assert.IsType<SanctionsView>(new SanctionsView());
                 Assert.IsType<ReportsView>(new ReportsView());
+                Assert.IsType<SettingsView>(new SettingsView());
             }
             catch (Exception exception)
             {

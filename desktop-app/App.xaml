@@ -46,6 +46,10 @@
                 <views:ReportsView />
             </DataTemplate>
 
+            <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+                <views:SettingsView />
+            </DataTemplate>
+
             <DataTemplate DataType="{x:Type vm:SectionPlaceholderViewModel}">
                 <views:ProvisionalSectionView />
             </DataTemplate>

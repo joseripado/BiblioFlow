@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json;
 using System.Windows.Input;
 using BiblioFlow.Desktop.Models;
 using BiblioFlow.Desktop.Services.Interfaces;
 using BiblioFlow.Desktop.ViewModels.Base;
+using Microsoft.Extensions.Logging;
 
 namespace BiblioFlow.Desktop.ViewModels;
 
@@ -11,6 +14,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly INavigationCatalogService _navigationService;
     private readonly INavigationViewModelFactory _viewModelFactory;
     private readonly ISearchStateService _searchStateService;
+    private readonly IApplicationPreferencesService _preferencesService;
+    private readonly ILogger<MainWindowViewModel> _logger;
     private readonly DashboardViewModel _dashboardViewModel;
     private readonly CatalogViewModel _catalogViewModel;
     private readonly CopiesViewModel _copiesViewModel;
@@ -22,6 +27,8 @@ public sealed class MainWindowViewModel : ObservableObject
     private NavigationItem _selectedNavigationItem;
     private ViewModelBase _currentViewModel;
     private string _searchQuery = string.Empty;
+    private bool _hasExplicitNavigation;
+    private bool _isApplyingStartupPreference;
 
     public MainWindowViewModel(
         IUserSessionService userSessionService,
@@ -33,12 +40,16 @@ public sealed class MainWindowViewModel : ObservableObject
         LoansViewModel loansViewModel,
         ReservationsViewModel reservationsViewModel,
         INavigationViewModelFactory viewModelFactory,
-        ISearchStateService searchStateService)
+        ISearchStateService searchStateService,
+        IApplicationPreferencesService preferencesService,
+        ILogger<MainWindowViewModel> logger)
     {
         ArgumentNullException.ThrowIfNull(userSessionService);
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
         _viewModelFactory = viewModelFactory ?? throw new ArgumentNullException(nameof(viewModelFactory));
         _searchStateService = searchStateService ?? throw new ArgumentNullException(nameof(searchStateService));
+        _preferencesService = preferencesService ?? throw new ArgumentNullException(nameof(preferencesService));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         CurrentOperator = userSessionService.GetCurrentOperator();
 
@@ -84,6 +95,8 @@ public sealed class MainWindowViewModel : ObservableObject
             if (value is null) return;
             if (SetProperty(ref _selectedNavigationItem, value))
             {
+                if (!_isApplyingStartupPreference)
+                    _hasExplicitNavigation = true;
                 SwitchToSection(value.Section);
             }
         }
@@ -120,6 +133,20 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public async Task InitializeAsync()
     {
+        try
+        {
+            var preferences = await _preferencesService.LoadAsync();
+            if (!_hasExplicitNavigation)
+                ApplyStartupSection(preferences.StartupSection);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogError(exception, "Could not load local application preferences.");
+            if (!_hasExplicitNavigation)
+                NavigateTo(NavigationSection.Settings);
+        }
+
         await Task.WhenAll(
             _dashboardViewModel.LoadAsync(),
             _catalogViewModel.InitializeAsync(),
@@ -131,6 +158,9 @@ public sealed class MainWindowViewModel : ObservableObject
 
     public void NavigateTo(NavigationSection section)
     {
+        if (!_isApplyingStartupPreference)
+            _hasExplicitNavigation = true;
+
         var item = NavigationItems.FirstOrDefault(i => i.Section == section);
         if (item is null) return;
 
@@ -141,6 +171,27 @@ public sealed class MainWindowViewModel : ObservableObject
         else
         {
             SwitchToSection(section);
+        }
+    }
+
+    private void ApplyStartupSection(NavigationSection section)
+    {
+        if (!Enum.IsDefined(section))
+            throw new InvalidDataException("The configured startup section is not supported.");
+        if (!NavigationItems.Any(item => item.Section == section))
+        {
+            _logger.LogWarning("Configured startup section {Section} is not available.", section);
+            return;
+        }
+
+        _isApplyingStartupPreference = true;
+        try
+        {
+            NavigateTo(section);
+        }
+        finally
+        {
+            _isApplyingStartupPreference = false;
         }
     }
 
@@ -158,6 +209,8 @@ public sealed class MainWindowViewModel : ObservableObject
         CurrentViewModel.OnSearchQueryChanged(_searchQuery);
         if (isNewViewModel && vm is ReportsViewModel reportsViewModel)
             _ = reportsViewModel.InitializeAsync();
+        if (isNewViewModel && vm is SettingsViewModel settingsViewModel)
+            _ = settingsViewModel.InitializeAsync();
         OnPropertyChanged(nameof(CurrentSectionTitle));
         OnPropertyChanged(nameof(CurrentSectionSubtitle));
     }

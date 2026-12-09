@@ -17,9 +17,11 @@ public sealed class BookDetailsViewModel : ObservableObject
 
     public Book Book { get; }
 
-    public string CopiesSummary => Book.TotalCopies == 0
-        ? "No physical copies registered"
-        : $"{Book.AvailableCopies} available of {Book.TotalCopies} copies";
+    public string CopiesSummary => !Book.HasCompleteCopyCounts
+        ? $"{Book.AvailableCopies} available"
+        : Book.TotalCopies == 0
+            ? "No physical copies registered"
+            : $"{Book.AvailableCopies} available of {Book.TotalCopies} copies";
 
     public string LanguageDisplay => Book.Language.ToUpperInvariant() switch
     {

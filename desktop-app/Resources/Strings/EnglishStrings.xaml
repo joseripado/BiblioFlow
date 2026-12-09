@@ -7,6 +7,15 @@
     <system:String x:Key="LocalMockEnvironment">Local environment - Mock</system:String>
     <system:String x:Key="GlobalSearchPlaceholder">Search by member, book, code or ISBN...</system:String>
     <system:String x:Key="ClearSearch">Clear search</system:String>
+    <system:String x:Key="SignOut">Sign Out</system:String>
+    <system:String x:Key="LoginWindowTitle">Sign in to BiblioFlow Desktop</system:String>
+    <system:String x:Key="LoginHeading">Welcome back</system:String>
+    <system:String x:Key="LoginSubtitle">Sign in with your library account to continue.</system:String>
+    <system:String x:Key="LoginEmailLabel">Email address</system:String>
+    <system:String x:Key="LoginPasswordLabel">Password</system:String>
+    <system:String x:Key="LoginSignIn">Sign In</system:String>
+    <system:String x:Key="LoginSigningIn">Signing in...</system:String>
+    <system:String x:Key="LoginSecurityNote">Your password is used only to authenticate and is never saved.</system:String>
 
     <!-- Dashboard -->
     <system:String x:Key="DashboardOverview">Library overview</system:String>

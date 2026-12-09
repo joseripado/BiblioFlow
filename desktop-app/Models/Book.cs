@@ -15,6 +15,7 @@ public sealed class Book
     public string? CoverImageUrl { get; set; }
     public int TotalCopies { get; set; }
     public int AvailableCopies { get; set; }
+    public bool HasCompleteCopyCounts { get; set; } = true;
     public DateTime CreatedAt { get; init; } = DateTime.Now;
     public DateTime UpdatedAt { get; set; } = DateTime.Now;
 
@@ -39,6 +40,7 @@ public sealed class Book
         CoverImageUrl = CoverImageUrl,
         TotalCopies = TotalCopies,
         AvailableCopies = AvailableCopies,
+        HasCompleteCopyCounts = HasCompleteCopyCounts,
         CreatedAt = CreatedAt,
         UpdatedAt = UpdatedAt
     };

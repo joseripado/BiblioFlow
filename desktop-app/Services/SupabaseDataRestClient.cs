@@ -1,0 +1,331 @@
+using System.Globalization;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using BiblioFlow.Desktop.Services.Interfaces;
+
+namespace BiblioFlow.Desktop.Services;
+
+public sealed class SupabaseDataRestClient
+{
+    private const int MaximumPageSize = 1000;
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = false
+    };
+
+    private readonly HttpClient _httpClient;
+    private readonly SupabaseConfiguration _configuration;
+    private readonly IAuthenticationService _authenticationService;
+
+    public SupabaseDataRestClient(
+        HttpClient httpClient,
+        SupabaseConfiguration configuration,
+        IAuthenticationService authenticationService)
+    {
+        _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        _authenticationService = authenticationService
+                                 ?? throw new ArgumentNullException(nameof(authenticationService));
+    }
+
+    public async Task<SupabasePage<T>> GetPageAsync<T>(
+        string resource,
+        IReadOnlyDictionary<string, string> parameters,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        var normalizedPage = Math.Max(1, page);
+        var normalizedPageSize = Math.Clamp(pageSize, 1, MaximumPageSize);
+        var offset = ((long)normalizedPage - 1) * normalizedPageSize;
+        if (offset > int.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(page), "The requested page is too large.");
+
+        var query = parameters.ToDictionary(
+            pair => pair.Key,
+            pair => pair.Value,
+            StringComparer.Ordinal);
+        query["limit"] = normalizedPageSize.ToString(CultureInfo.InvariantCulture);
+        query["offset"] = offset.ToString(CultureInfo.InvariantCulture);
+        var firstPage = await GetPageCoreAsync<T>(resource, query, cancellationToken);
+        var totalPages = firstPage.TotalCount == 0
+            ? 1
+            : (int)Math.Ceiling(firstPage.TotalCount / (double)normalizedPageSize);
+        if (normalizedPage > totalPages)
+        {
+            var lastPage = parameters.ToDictionary(
+                pair => pair.Key,
+                pair => pair.Value,
+                StringComparer.Ordinal);
+            lastPage["limit"] = normalizedPageSize.ToString(CultureInfo.InvariantCulture);
+            lastPage["offset"] = ((long)(totalPages - 1) * normalizedPageSize)
+                .ToString(CultureInfo.InvariantCulture);
+            var lastPageResponse = await GetPageCoreAsync<T>(resource, lastPage, cancellationToken);
+            return new SupabasePage<T>(lastPageResponse.Items, firstPage.TotalCount, totalPages);
+        }
+
+        return new SupabasePage<T>(firstPage.Items, firstPage.TotalCount, normalizedPage);
+    }
+
+    public async Task<IReadOnlyList<T>> GetRowsAsync<T>(
+        string resource,
+        IReadOnlyDictionary<string, string> parameters,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, CreateUri(resource, parameters));
+        using var response = await SendAsync(request, cancellationToken);
+        return await ReadRowsAsync<T>(response, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<T>> PostRowsAsync<T>(
+        string resource,
+        object body,
+        IReadOnlyDictionary<string, string>? parameters = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        using var request = new HttpRequestMessage(HttpMethod.Post, CreateUri(resource, parameters))
+        {
+            Content = JsonContent.Create(body, body.GetType(), options: JsonOptions)
+        };
+        request.Headers.TryAddWithoutValidation("Prefer", "return=representation");
+        using var response = await SendAsync(request, cancellationToken);
+        return await ReadRowsAsync<T>(response, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<T>> PatchRowsAsync<T>(
+        string resource,
+        object body,
+        IReadOnlyDictionary<string, string> parameters,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        using var request = new HttpRequestMessage(new HttpMethod("PATCH"), CreateUri(resource, parameters))
+        {
+            Content = JsonContent.Create(body, body.GetType(), options: JsonOptions)
+        };
+        request.Headers.TryAddWithoutValidation("Prefer", "return=representation");
+        using var response = await SendAsync(request, cancellationToken);
+        return await ReadRowsAsync<T>(response, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<T>> DeleteRowsAsync<T>(
+        string resource,
+        IReadOnlyDictionary<string, string> parameters,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Delete, CreateUri(resource, parameters));
+        request.Headers.TryAddWithoutValidation("Prefer", "return=representation");
+        using var response = await SendAsync(request, cancellationToken);
+        return await ReadRowsAsync<T>(response, cancellationToken);
+    }
+
+    private async Task<SupabasePage<T>> GetPageCoreAsync<T>(
+        string resource,
+        Dictionary<string, string> parameters,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, CreateUri(resource, parameters));
+        request.Headers.TryAddWithoutValidation("Prefer", "count=exact");
+        using var response = await SendAsync(request, cancellationToken);
+        var items = await ReadRowsAsync<T>(response, cancellationToken);
+        var totalCount = ReadTotalCount(response);
+        return new SupabasePage<T>(items, totalCount, 1);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        HttpRequestMessage request,
+        CancellationToken cancellationToken)
+    {
+        request.Headers.TryAddWithoutValidation("apikey", _configuration.PublicKey);
+        request.Headers.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            await _authenticationService.GetAccessTokenAsync(cancellationToken));
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            throw new SupabaseDataException(
+                HttpStatusCode.ServiceUnavailable,
+                null,
+                "Could not connect to Supabase.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new SupabaseDataException(
+                HttpStatusCode.RequestTimeout,
+                null,
+                "The Supabase request timed out.");
+        }
+
+        if (response.IsSuccessStatusCode)
+            return response;
+
+        try
+        {
+            var errorCode = await ReadErrorCodeAsync(response.Content, cancellationToken);
+            throw CreateDataException(response.StatusCode, errorCode);
+        }
+        finally
+        {
+            response.Dispose();
+        }
+    }
+
+    private Uri CreateUri(string resource, IReadOnlyDictionary<string, string>? parameters)
+    {
+        if (string.IsNullOrWhiteSpace(resource) ||
+            resource.StartsWith("/", StringComparison.Ordinal) ||
+            resource.Contains("..", StringComparison.Ordinal))
+        {
+            throw new ArgumentException("A valid Supabase REST resource is required.", nameof(resource));
+        }
+
+        var relativeUri = $"rest/v1/{resource}";
+        if (parameters is not null && parameters.Count > 0)
+        {
+            var query = string.Join(
+                "&",
+                parameters.Select(pair =>
+                    $"{Uri.EscapeDataString(pair.Key)}={Uri.EscapeDataString(pair.Value)}"));
+            relativeUri += $"?{query}";
+        }
+
+        return new Uri(_configuration.ProjectUrl, relativeUri);
+    }
+
+    private static async Task<IReadOnlyList<T>> ReadRowsAsync<T>(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<T[]>(JsonOptions, cancellationToken)
+                   ?? [];
+        }
+        catch (JsonException)
+        {
+            throw new SupabaseDataException(
+                response.StatusCode,
+                null,
+                "Supabase returned an invalid data response.");
+        }
+        catch (IOException)
+        {
+            throw new SupabaseDataException(
+                HttpStatusCode.ServiceUnavailable,
+                null,
+                "Could not read the Supabase data response.");
+        }
+        catch (HttpRequestException)
+        {
+            throw new SupabaseDataException(
+                HttpStatusCode.ServiceUnavailable,
+                null,
+                "Could not read the Supabase data response.");
+        }
+    }
+
+    private static int ReadTotalCount(HttpResponseMessage response)
+    {
+        if (!response.Headers.TryGetValues("Content-Range", out var values) &&
+            !response.Content.Headers.TryGetValues("Content-Range", out values))
+        {
+            throw new SupabaseDataException(
+                response.StatusCode,
+                null,
+                "Supabase did not return the exact result count needed for pagination.");
+        }
+
+        var range = values.FirstOrDefault();
+        var separator = range?.LastIndexOf('/') ?? -1;
+        if (separator < 0 ||
+            !int.TryParse(
+                range![(separator + 1)..],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var totalCount) ||
+            totalCount < 0)
+        {
+            throw new SupabaseDataException(
+                response.StatusCode,
+                null,
+                "Supabase returned invalid pagination metadata.");
+        }
+
+        return totalCount;
+    }
+
+    private static async Task<string?> ReadErrorCodeAsync(
+        HttpContent content,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var document = await JsonDocument.ParseAsync(
+                await content.ReadAsStreamAsync(cancellationToken),
+                cancellationToken: cancellationToken);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+                return null;
+
+            return document.RootElement.TryGetProperty("code", out var code) &&
+                   code.ValueKind == JsonValueKind.String
+                ? code.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static SupabaseDataException CreateDataException(
+        HttpStatusCode statusCode,
+        string? errorCode)
+    {
+        var message = errorCode switch
+        {
+            "23505" => "A record with the same unique value already exists.",
+            "23503" => "This record is referenced by other library data or has an invalid relationship.",
+            "23514" => "The submitted data violates a database constraint.",
+            _ when statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
+                "Your account does not have permission to perform this catalog or copy operation.",
+            _ when statusCode == HttpStatusCode.BadRequest =>
+                "Supabase rejected the request. Check the catalog or copy fields and try again.",
+            _ => "Supabase could not complete the catalog or copy operation."
+        };
+
+        return new SupabaseDataException(statusCode, errorCode, message);
+    }
+}
+
+public sealed record SupabasePage<T>(
+    IReadOnlyList<T> Items,
+    int TotalCount,
+    int Page);
+
+public sealed class SupabaseDataException(
+    HttpStatusCode statusCode,
+    string? errorCode,
+    string message) : Exception(message)
+{
+    public HttpStatusCode StatusCode { get; } = statusCode;
+    public string? ErrorCode { get; } = errorCode;
+}

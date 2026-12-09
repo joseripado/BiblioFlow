@@ -76,6 +76,7 @@ public sealed class MainWindowViewModel : ObservableObject
         _currentViewModel = _dashboardViewModel;
 
         NavigateCommand = new RelayCommand<NavigationSection>(NavigateTo);
+        SignOutCommand = new RelayCommand(() => SignOutRequested?.Invoke(this, EventArgs.Empty));
         ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty, () => !string.IsNullOrEmpty(SearchQuery));
         _searchStateService.Changed += OnSharedSearchChanged;
     }
@@ -85,7 +86,10 @@ public sealed class MainWindowViewModel : ObservableObject
     public UserSession CurrentOperator { get; }
 
     public ICommand NavigateCommand { get; }
+    public ICommand SignOutCommand { get; }
     public RelayCommand ClearSearchCommand { get; }
+
+    public event EventHandler? SignOutRequested;
 
     public NavigationItem SelectedNavigationItem
     {

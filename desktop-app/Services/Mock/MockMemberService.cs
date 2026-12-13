@@ -93,6 +93,27 @@ public sealed class MockMemberService : IMemberService
             return Task.FromResult(_members.FirstOrDefault(member => member.Id == id));
     }
 
+    public Task<MemberProfile> GetCurrentProfileAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var operatorProfile = _userSessionService.GetCurrentOperator();
+        var role = operatorProfile.RoleLabel.ToUpperInvariant() switch
+        {
+            "ADMIN" or "ADMINISTRATOR" => ProfileRole.Admin,
+            "LIBRARIAN" => ProfileRole.Librarian,
+            _ => ProfileRole.Member
+        };
+        return Task.FromResult(new MemberProfile
+        {
+            Id = operatorProfile.UserId,
+            FullName = operatorProfile.FullName,
+            Email = operatorProfile.Email,
+            Role = role,
+            Status = operatorProfile.Status
+        });
+    }
+
     public Task<MemberProfile> SetMemberRoleAsync(
         Guid id,
         ProfileRole role,

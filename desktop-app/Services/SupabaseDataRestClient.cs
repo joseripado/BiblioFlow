@@ -126,6 +126,25 @@ public sealed class SupabaseDataRestClient
         return await ReadRowsAsync<T>(response, cancellationToken);
     }
 
+    public async Task InvokeRpcAsync(
+        string functionName,
+        object body,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (string.IsNullOrWhiteSpace(functionName) ||
+            !functionName.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
+        {
+            throw new ArgumentException("A valid Supabase RPC function name is required.", nameof(functionName));
+        }
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, CreateUri($"rpc/{functionName}", null))
+        {
+            Content = JsonContent.Create(body, body.GetType(), options: JsonOptions)
+        };
+        using var response = await SendAsync(request, cancellationToken);
+    }
+
     private async Task<SupabasePage<T>> GetPageCoreAsync<T>(
         string resource,
         Dictionary<string, string> parameters,
@@ -176,8 +195,8 @@ public sealed class SupabaseDataRestClient
 
         try
         {
-            var errorCode = await ReadErrorCodeAsync(response.Content, cancellationToken);
-            throw CreateDataException(response.StatusCode, errorCode);
+            var (errorCode, databaseMessage) = await ReadErrorAsync(response.Content, cancellationToken);
+            throw CreateDataException(response.StatusCode, errorCode, databaseMessage);
         }
         finally
         {
@@ -269,7 +288,7 @@ public sealed class SupabaseDataRestClient
         return totalCount;
     }
 
-    private static async Task<string?> ReadErrorCodeAsync(
+    private static async Task<(string? Code, string? Message)> ReadErrorAsync(
         HttpContent content,
         CancellationToken cancellationToken)
     {
@@ -279,40 +298,44 @@ public sealed class SupabaseDataRestClient
                 await content.ReadAsStreamAsync(cancellationToken),
                 cancellationToken: cancellationToken);
             if (document.RootElement.ValueKind != JsonValueKind.Object)
-                return null;
+                return (null, null);
 
-            return document.RootElement.TryGetProperty("code", out var code) &&
-                   code.ValueKind == JsonValueKind.String
-                ? code.GetString()
-                : null;
+            return (ReadString(document.RootElement, "code"), ReadString(document.RootElement, "message"));
         }
         catch (JsonException)
         {
-            return null;
+            return (null, null);
         }
         catch (IOException)
         {
-            return null;
+            return (null, null);
         }
     }
 
+    private static string? ReadString(JsonElement element, string propertyName) =>
+        element.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
     private static SupabaseDataException CreateDataException(
         HttpStatusCode statusCode,
-        string? errorCode)
+        string? errorCode,
+        string? databaseMessage)
     {
         var message = errorCode switch
         {
             "23505" => "A record with the same unique value already exists.",
             "23503" => "This record is referenced by other library data or has an invalid relationship.",
             "23514" => "The submitted data violates a database constraint.",
+            "42501" => "Your account does not have permission to perform this operation.",
             _ when statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                "Your account does not have permission to perform this catalog or copy operation.",
+                "Your account does not have permission to perform this operation.",
             _ when statusCode == HttpStatusCode.BadRequest =>
-                "Supabase rejected the request. Check the catalog or copy fields and try again.",
-            _ => "Supabase could not complete the catalog or copy operation."
+                "Supabase rejected the request. Check the submitted data and try again.",
+            _ => "Supabase could not complete the requested operation."
         };
 
-        return new SupabaseDataException(statusCode, errorCode, message);
+        return new SupabaseDataException(statusCode, errorCode, message, databaseMessage);
     }
 }
 
@@ -324,8 +347,13 @@ public sealed record SupabasePage<T>(
 public sealed class SupabaseDataException(
     HttpStatusCode statusCode,
     string? errorCode,
-    string message) : Exception(message)
+    string message,
+    string? databaseMessage = null) : Exception(message)
 {
     public HttpStatusCode StatusCode { get; } = statusCode;
     public string? ErrorCode { get; } = errorCode;
+
+    // Raw database error text, used only to classify known business-rule failures.
+    // It is never shown to users directly.
+    internal string? DatabaseMessage { get; } = databaseMessage;
 }

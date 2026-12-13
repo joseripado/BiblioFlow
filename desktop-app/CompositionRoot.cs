@@ -56,19 +56,16 @@ public static class CompositionRoot
         services.AddSingleton<INavigationViewModelFactory, NavigationViewModelFactory>();
 
         services.AddSingleton<DashboardViewModel>();
-        services.AddSingleton<MembersViewModel>();
         services.AddSingleton<LoansViewModel>();
         services.AddSingleton<ReservationsViewModel>();
         services.AddSingleton<SanctionsViewModel>();
         services.AddSingleton<ReportsViewModel>();
-        services.AddSingleton<SettingsViewModel>();
         services.AddTransient<LoginViewModel>();
         services.AddTransient<LoanEditorViewModel>();
         services.AddTransient<LoanDetailsViewModel>();
         services.AddTransient<ReservationEditorViewModel>();
         services.AddTransient<ReservationDetailsViewModel>();
         services.AddTransient<SanctionDetailsViewModel>();
-        services.AddTransient<MemberDetailsViewModel>();
         services.AddTransient<MainWindowViewModel>();
 
         if (supabaseConfiguration is not null)
@@ -89,6 +86,23 @@ public static class CompositionRoot
             services.AddSingleton<SupabaseDataRestClient>();
             services.AddSingleton<SupabaseBookService>();
             services.AddSingleton<SupabaseCopyService>();
+            // Members and Settings use the real profiles API. Loans, Reservations, Sanctions,
+            // Dashboard and Reports keep the mock IMemberService so their mock data stays consistent.
+            services.AddSingleton<SupabaseMemberService>();
+            services.AddSingleton<MembersViewModel>(provider => new MembersViewModel(
+                provider.GetRequiredService<SupabaseMemberService>(),
+                provider.GetRequiredService<IMemberDialogService>(),
+                provider.GetRequiredService<ISearchStateService>(),
+                provider.GetRequiredService<IUserFacingErrorReporter>()));
+            services.AddTransient<MemberDetailsViewModel>(provider => new MemberDetailsViewModel(
+                provider.GetRequiredService<SupabaseMemberService>(),
+                provider.GetRequiredService<IUserFacingErrorReporter>()));
+            services.AddSingleton<SettingsViewModel>(provider => new SettingsViewModel(
+                provider.GetRequiredService<IApplicationPreferencesService>(),
+                provider.GetRequiredService<IUserSessionService>(),
+                provider.GetRequiredService<INavigationCatalogService>(),
+                provider.GetRequiredService<IUserFacingErrorReporter>(),
+                provider.GetRequiredService<SupabaseMemberService>()));
             services.AddSingleton<CatalogViewModel>(provider => new CatalogViewModel(
                 provider.GetRequiredService<SupabaseBookService>(),
                 provider.GetRequiredService<IBookDialogService>(),
@@ -106,6 +120,9 @@ public static class CompositionRoot
         {
             services.AddSingleton<CatalogViewModel>();
             services.AddSingleton<CopiesViewModel>();
+            services.AddSingleton<MembersViewModel>();
+            services.AddTransient<MemberDetailsViewModel>();
+            services.AddSingleton<SettingsViewModel>();
         }
 
         return services.BuildServiceProvider();

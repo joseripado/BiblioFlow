@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text.Json;
@@ -14,6 +15,10 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly IUserSessionService _userSessionService;
     private readonly INavigationCatalogService _navigationCatalogService;
     private readonly IUserFacingErrorReporter _errorReporter;
+    private readonly IMemberService _memberService;
+    private MemberProfile? _profile;
+    private bool _isProfileLoading;
+    private string? _profileErrorMessage;
     private ApplicationPreferences _savedPreferences = ApplicationPreferences.Default;
     private NavigationSection _selectedStartupSection = NavigationSection.Dashboard;
     private bool _hasLoadError;
@@ -27,13 +32,15 @@ public sealed class SettingsViewModel : ViewModelBase
         IApplicationPreferencesService preferencesService,
         IUserSessionService userSessionService,
         INavigationCatalogService navigationCatalogService,
-        IUserFacingErrorReporter errorReporter)
+        IUserFacingErrorReporter errorReporter,
+        IMemberService memberService)
     {
         _preferencesService = preferencesService ?? throw new ArgumentNullException(nameof(preferencesService));
         _userSessionService = userSessionService ?? throw new ArgumentNullException(nameof(userSessionService));
         _navigationCatalogService = navigationCatalogService ??
                                    throw new ArgumentNullException(nameof(navigationCatalogService));
         _errorReporter = errorReporter ?? throw new ArgumentNullException(nameof(errorReporter));
+        _memberService = memberService ?? throw new ArgumentNullException(nameof(memberService));
         Title = "Settings";
         CurrentOperator = _userSessionService.GetCurrentOperator();
         StartupSectionOptions = _navigationCatalogService.GetNavigationItems();
@@ -46,6 +53,47 @@ public sealed class SettingsViewModel : ViewModelBase
     }
 
     public UserSession CurrentOperator { get; }
+
+    public MemberProfile? Profile
+    {
+        get => _profile;
+        private set
+        {
+            if (!SetProperty(ref _profile, value))
+                return;
+            OnPropertyChanged(nameof(ProfileFullName));
+            OnPropertyChanged(nameof(ProfileEmail));
+            OnPropertyChanged(nameof(ProfileRole));
+            OnPropertyChanged(nameof(ProfileStatus));
+            OnPropertyChanged(nameof(ProfileMemberSince));
+        }
+    }
+
+    public string ProfileFullName => Profile?.FullName ?? CurrentOperator.FullName;
+    public string ProfileEmail => Profile is null ? CurrentOperator.Email : Profile.EmailDisplay;
+    public string ProfileRole => Profile?.RoleLabel ?? CurrentOperator.RoleLabel;
+    public string ProfileStatus => Profile?.StatusLabel ?? "Unavailable";
+    public string ProfileMemberSince => Profile is null || Profile.CreatedAt == default
+        ? "Unavailable"
+        : Profile.CreatedAt.ToString("MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
+
+    public bool IsProfileLoading
+    {
+        get => _isProfileLoading;
+        private set => SetProperty(ref _isProfileLoading, value);
+    }
+
+    public string? ProfileErrorMessage
+    {
+        get => _profileErrorMessage;
+        private set
+        {
+            if (SetProperty(ref _profileErrorMessage, value))
+                OnPropertyChanged(nameof(HasProfileError));
+        }
+    }
+
+    public bool HasProfileError => !string.IsNullOrWhiteSpace(ProfileErrorMessage);
     public IReadOnlyList<NavigationItem> StartupSectionOptions { get; }
     public string ApplicationName => "BiblioFlow Desktop";
     public string ApplicationVersion
@@ -129,6 +177,7 @@ public sealed class SettingsViewModel : ViewModelBase
             return;
 
         _isInitialized = true;
+        var profileTask = LoadProfileAsync();
         IsLoading = true;
         try
         {
@@ -150,6 +199,28 @@ public sealed class SettingsViewModel : ViewModelBase
         {
             IsLoading = false;
             OnPropertyChanged(nameof(CanSavePreferences));
+        }
+
+        await profileTask;
+    }
+
+    private async Task LoadProfileAsync()
+    {
+        IsProfileLoading = true;
+        ProfileErrorMessage = null;
+        try
+        {
+            Profile = await _memberService.GetCurrentProfileAsync();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Profile = null;
+            ProfileErrorMessage = "Could not load your account profile. Showing the information from the current session.";
+            _errorReporter.Report(exception);
+        }
+        finally
+        {
+            IsProfileLoading = false;
         }
     }
 

@@ -1,0 +1,401 @@
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using BiblioFlow.Desktop.Models;
+using BiblioFlow.Desktop.Services;
+using BiblioFlow.Desktop.Services.Interfaces;
+using BiblioFlow.Desktop.Services.Mock;
+using BiblioFlow.Desktop.ViewModels;
+using Microsoft.Extensions.DependencyInjection;
+using Xunit;
+
+namespace BiblioFlow.Desktop.Tests;
+
+public sealed class SupabaseMemberSettingsTests
+{
+    private static readonly Guid CurrentUserId = Guid.Parse("2fbbd37f-0348-4f85-8fd5-173dcae4e63e");
+    private static readonly Guid MemberId = Guid.Parse("6b0e8f5c-5f3e-4f61-9a0c-1d2e3f4a5b6c");
+
+    [Fact]
+    public async Task GetMembers_SendsFiltersSortingAndPaginationAndMapsProfiles()
+    {
+        HttpRequestMessage? captured = null;
+        using var httpClient = CreateHttpClient(request =>
+        {
+            captured = request;
+            return Page(
+                $"[{ProfileJson(MemberId, "Ana, (R&D)", "member", "sanctioned")}]",
+                "10-10/11");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Librarian"));
+
+        var result = await service.GetMembersAsync(new MemberQuery
+        {
+            SearchText = "Ana, (R&D)",
+            Role = ProfileRole.Member,
+            Status = ProfileStatus.Sanctioned,
+            SortField = MemberSortField.CreatedAt,
+            SortDescending = true,
+            Page = 2,
+            PageSize = 10
+        });
+
+        Assert.NotNull(captured);
+        AssertAuthenticated(captured!);
+        Assert.Equal(HttpMethod.Get, captured!.Method);
+        Assert.EndsWith("/rest/v1/profiles", captured.RequestUri!.AbsolutePath, StringComparison.Ordinal);
+        Assert.Equal("count=exact", captured.Headers.GetValues("Prefer").Single());
+        var query = DecodeQuery(captured.RequestUri.Query);
+        Assert.Contains("select=id,full_name,email,role,status,created_at", query);
+        Assert.Contains("role=eq.member", query);
+        Assert.Contains("status=eq.sanctioned", query);
+        Assert.Contains("order=created_at.desc,id.asc", query);
+        Assert.Contains("limit=10", query);
+        Assert.Contains("offset=10", query);
+        Assert.Contains("or=(full_name.ilike.\"*Ana\\, \\(R&D\\)*\",email.ilike.\"*Ana\\, \\(R&D\\)*\")", query);
+
+        Assert.Equal(11, result.TotalCount);
+        Assert.Equal(2, result.Page);
+        var member = Assert.Single(result.Items);
+        Assert.Equal(MemberId, member.Id);
+        Assert.Equal(ProfileRole.Member, member.Role);
+        Assert.Equal(ProfileStatus.Sanctioned, member.Status);
+        Assert.Equal("ana@example.org", member.Email);
+    }
+
+    [Fact]
+    public async Task Directory_IsRestrictedToActiveStaffBeforeAnyRequest()
+    {
+        var calls = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            calls++;
+            return Page("[]", "*/0");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Member"));
+
+        Assert.False(service.CanViewMemberDirectory);
+        Assert.False(service.CanChangeRoles);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetMembersAsync(new MemberQuery()));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.GetMemberByIdAsync(MemberId));
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task UnsupportedProfileValues_AreRejected()
+    {
+        using var httpClient = CreateHttpClient(_ =>
+            JsonResponse($"[{ProfileJson(MemberId, "Ana", "superuser", "active")}]"));
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Admin"));
+
+        await Assert.ThrowsAsync<SupabaseDataException>(() => service.GetMemberByIdAsync(MemberId));
+    }
+
+    [Fact]
+    public async Task SetMemberRole_CallsSetProfileRoleRpcAndReloadsProfile()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string Query, string? Body)>();
+        using var httpClient = CreateHttpClient(async request =>
+        {
+            AssertAuthenticated(request);
+            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            requests.Add((request.Method, request.RequestUri!.AbsolutePath, DecodeQuery(request.RequestUri.Query), body));
+            return request.Method == HttpMethod.Post
+                ? new HttpResponseMessage(HttpStatusCode.NoContent)
+                : JsonResponse($"[{ProfileJson(MemberId, "Ana", "librarian", "active")}]");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Admin"));
+
+        var updated = await service.SetMemberRoleAsync(MemberId, ProfileRole.Librarian);
+
+        Assert.Equal(ProfileRole.Librarian, updated.Role);
+        Assert.Equal(2, requests.Count);
+        Assert.Equal(HttpMethod.Post, requests[0].Method);
+        Assert.EndsWith("/rest/v1/rpc/set_profile_role", requests[0].Path, StringComparison.Ordinal);
+        using (var json = JsonDocument.Parse(requests[0].Body!))
+        {
+            Assert.Equal(MemberId.ToString("D"), json.RootElement.GetProperty("p_user_id").GetString());
+            Assert.Equal("librarian", json.RootElement.GetProperty("p_role").GetString());
+            Assert.Equal(2, json.RootElement.EnumerateObject().Count());
+        }
+
+        Assert.Equal(HttpMethod.Get, requests[1].Method);
+        Assert.EndsWith("/rest/v1/profiles", requests[1].Path, StringComparison.Ordinal);
+        Assert.Contains($"id=eq.{MemberId:D}", requests[1].Query);
+    }
+
+    [Theory]
+    [InlineData("Librarian", ProfileStatus.Active)]
+    [InlineData("Member", ProfileStatus.Active)]
+    [InlineData("Admin", ProfileStatus.Sanctioned)]
+    public async Task SetMemberRole_RequiresActiveAdminBeforeCallingRpc(string role, ProfileStatus status)
+    {
+        var calls = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            calls++;
+            return new HttpResponseMessage(HttpStatusCode.NoContent);
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session(role, status));
+
+        Assert.False(service.CanChangeRoles);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.SetMemberRoleAsync(MemberId, ProfileRole.Admin));
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, "P0001", "At least one active admin must remain", typeof(InvalidOperationException), "At least one active administrator must remain.")]
+    [InlineData(HttpStatusCode.BadRequest, "P0001", "Only active profiles can be assigned a staff role", typeof(InvalidOperationException), "Staff roles can only be assigned to active members.")]
+    [InlineData(HttpStatusCode.BadRequest, "P0001", "Profile not found", typeof(KeyNotFoundException), "The selected member could not be found.")]
+    [InlineData(HttpStatusCode.Forbidden, "42501", "Only an active admin can change profile roles", typeof(UnauthorizedAccessException), "Only an active administrator can change member roles.")]
+    public async Task SetMemberRole_MapsRpcBusinessRuleErrors(
+        HttpStatusCode statusCode,
+        string code,
+        string databaseMessage,
+        Type expectedException,
+        string expectedMessage)
+    {
+        using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(statusCode)
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { code, message = databaseMessage, details = (string?)null }),
+                Encoding.UTF8,
+                "application/json")
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Admin"));
+
+        var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+            service.SetMemberRoleAsync(MemberId, ProfileRole.Member));
+
+        Assert.IsType(expectedException, exception);
+        Assert.Equal(expectedMessage, exception.Message);
+    }
+
+    [Fact]
+    public async Task SynchronizeSanctionStatus_IsNotSupportedAndSendsNoRequest()
+    {
+        var calls = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            calls++;
+            return JsonResponse("[]");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Admin"));
+
+        await Assert.ThrowsAsync<NotSupportedException>(() =>
+            service.SynchronizeSanctionStatusAsync(MemberId, hasActiveSanction: true));
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task GetCurrentProfile_ReadsOnlyTheSignedInProfileForAnyRole()
+    {
+        string? query = null;
+        using var httpClient = CreateHttpClient(request =>
+        {
+            query = DecodeQuery(request.RequestUri!.Query);
+            return JsonResponse($"[{ProfileJson(CurrentUserId, "Test User", "member", "active")}]");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Member"));
+
+        var profile = await service.GetCurrentProfileAsync();
+
+        Assert.Equal(CurrentUserId, profile.Id);
+        Assert.Contains($"id=eq.{CurrentUserId:D}", query);
+    }
+
+    [Fact]
+    public async Task Settings_DisplaysTheAuthenticatedUsersDatabaseProfile()
+    {
+        using var httpClient = CreateHttpClient(_ =>
+            JsonResponse($"[{ProfileJson(CurrentUserId, "Database Name", "admin", "active", email: "db@example.org")}]"));
+        var session = Session("Admin");
+        var viewModel = CreateSettingsViewModel(
+            new SupabaseMemberService(CreateDataClient(httpClient), session),
+            session,
+            new RecordingErrorReporter());
+
+        await viewModel.InitializeAsync();
+
+        Assert.Equal("Database Name", viewModel.ProfileFullName);
+        Assert.Equal("db@example.org", viewModel.ProfileEmail);
+        Assert.Equal("Admin", viewModel.ProfileRole);
+        Assert.Equal("Active", viewModel.ProfileStatus);
+        Assert.Equal("March 4, 2026", viewModel.ProfileMemberSince);
+        Assert.False(viewModel.HasProfileError);
+        Assert.False(viewModel.IsProfileLoading);
+    }
+
+    [Fact]
+    public async Task Settings_FallsBackToSessionDataWhenProfileCannotBeLoaded()
+    {
+        using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json")
+        });
+        var session = Session("Librarian");
+        var reporter = new RecordingErrorReporter();
+        var viewModel = CreateSettingsViewModel(
+            new SupabaseMemberService(CreateDataClient(httpClient), session),
+            session,
+            reporter);
+
+        await viewModel.InitializeAsync();
+
+        Assert.Equal("Test User", viewModel.ProfileFullName);
+        Assert.Equal("Librarian", viewModel.ProfileRole);
+        Assert.Equal("Unavailable", viewModel.ProfileStatus);
+        Assert.True(viewModel.HasProfileError);
+        Assert.True(reporter.Called);
+    }
+
+    [Fact]
+    public void SupabaseComposition_UsesRealMembersOnlyForMembersAndSettings()
+    {
+        using var provider = CompositionRoot.BuildForSupabase(
+            new SupabaseConfiguration("https://example.supabase.co", "sb_publishable_fake"));
+
+        Assert.IsType<MockMemberService>(provider.GetRequiredService<IMemberService>());
+        Assert.NotNull(provider.GetRequiredService<SupabaseMemberService>());
+        Assert.IsType<MockLoanService>(provider.GetRequiredService<ILoanService>());
+        Assert.IsType<MockSanctionService>(provider.GetRequiredService<ISanctionService>());
+    }
+
+    private static SettingsViewModel CreateSettingsViewModel(
+        IMemberService memberService,
+        IUserSessionService session,
+        IUserFacingErrorReporter reporter) =>
+        new(
+            new InMemoryPreferencesService(),
+            session,
+            new MockNavigationCatalogService(),
+            reporter,
+            memberService);
+
+    private static string ProfileJson(
+        Guid id,
+        string name,
+        string role,
+        string status,
+        string email = "ana@example.org") =>
+        JsonSerializer.Serialize(new
+        {
+            id,
+            full_name = name,
+            email,
+            role,
+            status,
+            created_at = "2026-03-04T12:00:00Z"
+        });
+
+    private static IUserSessionService Session(string role, ProfileStatus status = ProfileStatus.Active)
+    {
+        if (status == ProfileStatus.Active)
+        {
+            var session = new AuthenticatedUserSessionService();
+            session.SetAuthenticatedUser(new UserSession
+            {
+                UserId = CurrentUserId,
+                FullName = "Test User",
+                RoleLabel = role,
+                Email = "test@example.com",
+                Initials = "TU",
+                Status = status
+            });
+            return session;
+        }
+
+        return new StaticSession(new UserSession
+        {
+            UserId = CurrentUserId,
+            FullName = "Test User",
+            RoleLabel = role,
+            Email = "test@example.com",
+            Initials = "TU",
+            Status = status
+        });
+    }
+
+    private static SupabaseDataRestClient CreateDataClient(HttpClient httpClient) =>
+        new(
+            httpClient,
+            new SupabaseConfiguration("https://example.supabase.co", "sb_publishable_fake"),
+            new TestAuthenticationService());
+
+    private static HttpClient CreateHttpClient(Func<HttpRequestMessage, HttpResponseMessage> handler) =>
+        new(new CallbackHttpMessageHandler(request => Task.FromResult(handler(request))));
+
+    private static HttpClient CreateHttpClient(Func<HttpRequestMessage, Task<HttpResponseMessage>> handler) =>
+        new(new CallbackHttpMessageHandler(handler));
+
+    private static void AssertAuthenticated(HttpRequestMessage request)
+    {
+        Assert.Equal("sb_publishable_fake", request.Headers.GetValues("apikey").Single());
+        Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+        Assert.Equal("test-access-token", request.Headers.Authorization?.Parameter);
+    }
+
+    private static HttpResponseMessage Page(string json, string contentRange)
+    {
+        var response = JsonResponse(json);
+        response.Content.Headers.TryAddWithoutValidation("Content-Range", contentRange);
+        return response;
+    }
+
+    private static HttpResponseMessage JsonResponse(string json) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+
+    private static string DecodeQuery(string query) =>
+        Uri.UnescapeDataString(query.TrimStart('?'));
+
+    private sealed class StaticSession(UserSession session) : IUserSessionService
+    {
+        public UserSession GetCurrentOperator() => session;
+    }
+
+    private sealed class InMemoryPreferencesService : IApplicationPreferencesService
+    {
+        public Task<ApplicationPreferences> LoadAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationPreferences.Default);
+
+        public Task SaveAsync(ApplicationPreferences preferences, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+    }
+
+    private sealed class RecordingErrorReporter : IUserFacingErrorReporter
+    {
+        public bool Called { get; private set; }
+        public void Report(Exception exception, string? userMessage = null) => Called = true;
+    }
+
+    private sealed class TestAuthenticationService : IAuthenticationService
+    {
+        public Task<AuthenticationResult> RestoreSessionAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(AuthenticationResult.Failure());
+
+        public Task<AuthenticationResult> SignInAsync(
+            string email,
+            string password,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(AuthenticationResult.Failure());
+
+        public Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult("test-access-token");
+
+        public Task SignOutAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class CallbackHttpMessageHandler(
+        Func<HttpRequestMessage, Task<HttpResponseMessage>> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            handler(request);
+    }
+}

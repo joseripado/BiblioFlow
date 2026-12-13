@@ -141,27 +141,37 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <TextBlock Text="{StaticResource SettingsFullName}" Style="{StaticResource CaptionTextStyle}"
                                        Margin="0,8" />
-                            <TextBlock Grid.Column="1" Text="{Binding CurrentOperator.FullName}"
+                            <TextBlock Grid.Column="1" Text="{Binding ProfileFullName}"
                                        Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold"
                                        TextWrapping="Wrap" Margin="0,8" />
                             <TextBlock Grid.Row="1" Text="{StaticResource SettingsEmail}" Style="{StaticResource CaptionTextStyle}"
                                        Margin="0,8" />
-                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CurrentOperator.Email}"
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ProfileEmail}"
                                        Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"
                                        Margin="0,8" />
                             <TextBlock Grid.Row="2" Text="{StaticResource SettingsRole}" Style="{StaticResource CaptionTextStyle}"
                                        Margin="0,8" />
-                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CurrentOperator.RoleLabel}"
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ProfileRole}"
                                        Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8" />
-                            <TextBlock Grid.Row="3" Text="{StaticResource SettingsBranch}" Style="{StaticResource CaptionTextStyle}"
+                            <TextBlock Grid.Row="3" Text="{StaticResource SettingsStatus}" Style="{StaticResource CaptionTextStyle}"
                                        Margin="0,8" />
-                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CurrentOperator.LibraryBranch}"
-                                       Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ProfileStatus}"
+                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8" />
+                            <TextBlock Grid.Row="4" Text="{StaticResource SettingsMemberSince}" Style="{StaticResource CaptionTextStyle}"
                                        Margin="0,8" />
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ProfileMemberSince}"
+                                       Foreground="{StaticResource TextPrimaryBrush}" Margin="0,8" />
                         </Grid>
+                        <TextBlock Text="{StaticResource SettingsProfileLoading}" Style="{StaticResource CaptionTextStyle}"
+                                   Margin="0,8,0,0"
+                                   Visibility="{Binding IsProfileLoading, Converter={StaticResource BoolToVisConverter}}" />
+                        <TextBlock Text="{Binding ProfileErrorMessage}" Style="{StaticResource CaptionTextStyle}"
+                                   Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding HasProfileError, Converter={StaticResource BoolToVisConverter}}" />
                     </StackPanel>
                 </Border>
 

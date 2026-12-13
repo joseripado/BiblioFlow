@@ -11,6 +11,8 @@ public interface IMemberService
     Task<MemberProfile?> GetMemberByIdAsync(
         Guid id,
         CancellationToken cancellationToken = default);
+    Task<MemberProfile> GetCurrentProfileAsync(
+        CancellationToken cancellationToken = default);
     Task<MemberProfile> SetMemberRoleAsync(
         Guid id,
         ProfileRole role,

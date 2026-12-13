@@ -212,11 +212,13 @@
     <system:String x:Key="SettingsSaving">Saving preferences...</system:String>
     <system:String x:Key="SettingsLoading">Loading settings...</system:String>
     <system:String x:Key="SettingsProfileTitle">Signed-in Profile</system:String>
-    <system:String x:Key="SettingsProfileDescription">Profile information from the current local session. Editing requires an authenticated account service.</system:String>
+    <system:String x:Key="SettingsProfileDescription">Profile information from your BiblioFlow account. Contact an administrator to change your role or account status.</system:String>
     <system:String x:Key="SettingsFullName">Full name</system:String>
     <system:String x:Key="SettingsEmail">Email</system:String>
     <system:String x:Key="SettingsRole">Role</system:String>
-    <system:String x:Key="SettingsBranch">Library branch</system:String>
+    <system:String x:Key="SettingsStatus">Account status</system:String>
+    <system:String x:Key="SettingsMemberSince">Member since</system:String>
+    <system:String x:Key="SettingsProfileLoading">Loading profile...</system:String>
     <system:String x:Key="SettingsLanguageTitle">Interface Language</system:String>
     <system:String x:Key="SettingsLanguageName">English</system:String>
     <system:String x:Key="SettingsLanguageDescription">The desktop interface is currently available in English only.</system:String>

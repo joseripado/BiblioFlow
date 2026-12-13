@@ -17,6 +17,9 @@ public sealed class LoanDetailsViewModel : ObservableObject
         RegisterReturnCommand = new RelayCommand(
             () => RequestClose?.Invoke(LoanDetailsAction.ReturnRequested),
             () => CanRegisterReturn);
+        RenewCommand = new RelayCommand(
+            () => RequestClose?.Invoke(LoanDetailsAction.RenewRequested),
+            () => CanRenew);
     }
 
     public LoanListItem Loan
@@ -30,17 +33,23 @@ public sealed class LoanDetailsViewModel : ObservableObject
                 OnPropertyChanged(nameof(LoanDateFormatted));
                 OnPropertyChanged(nameof(DueDateFormatted));
                 OnPropertyChanged(nameof(ReturnDateFormatted));
+                OnPropertyChanged(nameof(CanRenew));
+                OnPropertyChanged(nameof(RenewalsDisplay));
                 RegisterReturnCommand.NotifyCanExecuteChanged();
+                RenewCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
     public bool CanRegisterReturn => _loan is not null && _loan.Status != LoanStatus.Returned;
+    public bool CanRenew => _loan is not null && _loan.CanRenew;
+    public string RenewalsDisplay => $"{Loan.RenewalsCount} of {LoanPolicy.MaximumRenewals}";
     public string LoanDateFormatted => Loan.LoanDate.ToString("MMMM d, yyyy", EnglishCulture);
     public string DueDateFormatted => Loan.DueDate.ToString("MMMM d, yyyy", EnglishCulture);
     public string ReturnDateFormatted => Loan.ReturnDate?.ToString("MMMM d, yyyy", EnglishCulture) ?? "Not returned";
     public ICommand CloseCommand { get; }
     public RelayCommand RegisterReturnCommand { get; }
+    public RelayCommand RenewCommand { get; }
     public event Action<LoanDetailsAction>? RequestClose;
 
     public void Initialize(LoanListItem loan)

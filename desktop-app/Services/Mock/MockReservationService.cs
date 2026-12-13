@@ -17,6 +17,16 @@ public sealed class MockReservationService(
     private long _nextQueueSequence;
     private bool _initialized;
 
+    public bool CanCreateReservations => true;
+
+    // Pickups create loans, which the in-memory services cannot do atomically.
+    public bool CanProcessPickups => false;
+
+    public Task<Reservation> PickupReservationAsync(
+        Guid reservationId,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Reservation pickups require the Supabase backend.");
+
     public async Task<PagedResult<ReservationListItem>> GetReservationsAsync(
         ReservationQuery query,
         CancellationToken cancellationToken = default)

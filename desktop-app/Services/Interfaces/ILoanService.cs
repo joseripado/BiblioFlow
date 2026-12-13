@@ -14,13 +14,18 @@ public interface ILoanService
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<BookCopy>> GetAvailableCopiesAsync(
         CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Creates a loan starting now and due <see cref="LoanPolicy.LoanPeriodDays"/> days later.
+    /// Loan dates are always assigned by the backend.
+    /// </summary>
     Task<Loan> CreateLoanAsync(
         Guid memberId,
         Guid copyId,
-        DateTime loanDate,
-        DateTime dueDate,
         CancellationToken cancellationToken = default);
     Task<Loan> RegisterReturnAsync(
+        Guid loanId,
+        CancellationToken cancellationToken = default);
+    Task<Loan> RenewLoanAsync(
         Guid loanId,
         CancellationToken cancellationToken = default);
 }

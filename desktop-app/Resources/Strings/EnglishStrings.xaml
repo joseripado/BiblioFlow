@@ -116,11 +116,13 @@
     <system:String x:Key="NoLoansHint">Clear the active filters or create a new loan.</system:String>
     <system:String x:Key="CreateFirstLoan">Create Loan</system:String>
     <system:String x:Key="CreateLoanTitle">Create Loan</system:String>
-    <system:String x:Key="CreateLoanSubtitle">Select an active member, an available copy and the loan dates.</system:String>
+    <system:String x:Key="CreateLoanSubtitle">Select an active member and an available copy.</system:String>
     <system:String x:Key="BorrowerLabel">Active Member *</system:String>
     <system:String x:Key="AvailableCopyLabel">Available Physical Copy *</system:String>
-    <system:String x:Key="LoanDateLabel">Loan Date *</system:String>
-    <system:String x:Key="DueDateLabel">Due Date *</system:String>
+    <system:String x:Key="LoanDateLabel">Loan Date</system:String>
+    <system:String x:Key="DueDateLabel">Due Date</system:String>
+    <system:String x:Key="RenewLoan">Renew Loan</system:String>
+    <system:String x:Key="RenewalsLabel">Renewals</system:String>
     <system:String x:Key="NoActiveMembers">No active members are available.</system:String>
     <system:String x:Key="NoAvailableCopies">No available physical copies were found.</system:String>
     <system:String x:Key="LoanDetailsTitle">Loan Details</system:String>
@@ -145,6 +147,8 @@
     <system:String x:Key="RequestedThroughLabel">Requested through</system:String>
     <system:String x:Key="NewReservation">New Reservation</system:String>
     <system:String x:Key="CancelReservation">Cancel</system:String>
+    <system:String x:Key="PickupReservation">Pickup</system:String>
+    <system:String x:Key="PickupReservationTooltip">Check out the assigned copy as a 14-day loan</system:String>
     <system:String x:Key="NoReservationsFound">No reservations match the selected criteria.</system:String>
     <system:String x:Key="NoReservationsHint">Clear the active filters or create a reservation.</system:String>
     <system:String x:Key="CreateReservationTitle">Create Reservation</system:String>

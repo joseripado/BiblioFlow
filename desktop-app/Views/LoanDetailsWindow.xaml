@@ -55,6 +55,11 @@
                         <TextBlock Text="{Binding DueDateFormatted}" FontSize="13.5" />
                     </StackPanel>
                 </Grid>
+                <StackPanel Margin="0,12,0,0">
+                    <TextBlock Text="{StaticResource RenewalsLabel}" Style="{StaticResource CaptionTextStyle}"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding RenewalsDisplay}" FontSize="13.5" />
+                </StackPanel>
                 <Grid Margin="0,12,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -77,6 +82,10 @@
         <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="{StaticResource BorderSubtleBrush}"
                 BorderThickness="0,1,0,0" Padding="24,14">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Style="{StaticResource SecondaryButtonStyle}" Content="{StaticResource RenewLoan}"
+                        Command="{Binding RenewCommand}"
+                        Visibility="{Binding CanRenew, Converter={StaticResource BoolToVisConverter}}"
+                        Margin="0,0,10,0" />
                 <Button Style="{StaticResource PrimaryButtonStyle}" Content="{StaticResource RegisterReturn}"
                         Command="{Binding RegisterReturnCommand}"
                         Visibility="{Binding CanRegisterReturn, Converter={StaticResource BoolToVisConverter}}"

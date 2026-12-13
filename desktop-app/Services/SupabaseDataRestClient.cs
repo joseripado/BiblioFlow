@@ -131,6 +131,44 @@ public sealed class SupabaseDataRestClient
         object body,
         CancellationToken cancellationToken = default)
     {
+        using var request = CreateRpcRequest(functionName, body);
+        using var response = await SendAsync(request, cancellationToken);
+    }
+
+    public async Task<T> InvokeRpcAsync<T>(
+        string functionName,
+        object body,
+        CancellationToken cancellationToken = default)
+        where T : class
+    {
+        using var request = CreateRpcRequest(functionName, body);
+        using var response = await SendAsync(request, cancellationToken);
+        try
+        {
+            return await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken)
+                   ?? throw new SupabaseDataException(
+                       response.StatusCode,
+                       null,
+                       "Supabase returned an empty RPC response.");
+        }
+        catch (JsonException)
+        {
+            throw new SupabaseDataException(
+                response.StatusCode,
+                null,
+                "Supabase returned an invalid data response.");
+        }
+        catch (Exception exception) when (exception is IOException or HttpRequestException)
+        {
+            throw new SupabaseDataException(
+                HttpStatusCode.ServiceUnavailable,
+                null,
+                "Could not read the Supabase data response.");
+        }
+    }
+
+    private HttpRequestMessage CreateRpcRequest(string functionName, object body)
+    {
         ArgumentNullException.ThrowIfNull(body);
         if (string.IsNullOrWhiteSpace(functionName) ||
             !functionName.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
@@ -138,11 +176,10 @@ public sealed class SupabaseDataRestClient
             throw new ArgumentException("A valid Supabase RPC function name is required.", nameof(functionName));
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Post, CreateUri($"rpc/{functionName}", null))
+        return new HttpRequestMessage(HttpMethod.Post, CreateUri($"rpc/{functionName}", null))
         {
             Content = JsonContent.Create(body, body.GetType(), options: JsonOptions)
         };
-        using var response = await SendAsync(request, cancellationToken);
     }
 
     private async Task<SupabasePage<T>> GetPageCoreAsync<T>(

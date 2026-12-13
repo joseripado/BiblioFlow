@@ -93,7 +93,7 @@ public sealed class SanctionTests
     public async Task LateReturn_CreatesSanctionAndSynchronizesMemberAndCopy()
     {
         using var provider = CompositionRoot.Build();
-        var loanService = provider.GetRequiredService<ILoanService>();
+        var loanService = (MockLoanService)provider.GetRequiredService<ILoanService>();
         var memberService = provider.GetRequiredService<IMemberService>();
         var copyService = provider.GetRequiredService<ICopyService>();
         var sanctionService = provider.GetRequiredService<ISanctionService>();
@@ -134,7 +134,7 @@ public sealed class SanctionTests
     public async Task OnTimeReturn_DoesNotCreateSanctionOrChangeMemberStatus()
     {
         using var provider = CompositionRoot.Build();
-        var loanService = provider.GetRequiredService<ILoanService>();
+        var loanService = (MockLoanService)provider.GetRequiredService<ILoanService>();
         var memberService = provider.GetRequiredService<IMemberService>();
         var sanctionStore = provider.GetRequiredService<MockSanctionStore>();
         var member = (await loanService.GetEligibleMembersAsync())[0];
@@ -157,7 +157,7 @@ public sealed class SanctionTests
     public async Task SanctionExpiry_ReactivatesMemberWhenNoActiveSanctionsRemain()
     {
         using var provider = CompositionRoot.Build();
-        var loanService = provider.GetRequiredService<ILoanService>();
+        var loanService = (MockLoanService)provider.GetRequiredService<ILoanService>();
         var memberService = provider.GetRequiredService<IMemberService>();
         var sanctionStore = provider.GetRequiredService<MockSanctionStore>();
         var member = (await loanService.GetEligibleMembersAsync())[0];
@@ -192,7 +192,7 @@ public sealed class SanctionTests
     public async Task ExpiringOneSanction_DoesNotReinstateMemberWithAnotherActiveSanction()
     {
         using var provider = CompositionRoot.Build();
-        var loanService = provider.GetRequiredService<ILoanService>();
+        var loanService = (MockLoanService)provider.GetRequiredService<ILoanService>();
         var memberService = provider.GetRequiredService<IMemberService>();
         var sanctionStore = provider.GetRequiredService<MockSanctionStore>();
         var member = (await loanService.GetEligibleMembersAsync())[0];

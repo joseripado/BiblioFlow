@@ -56,6 +56,8 @@ public sealed class LoanListItem(Loan loan, MemberProfile member, BookCopy copy)
     public DateTime LoanDate => Loan.LoanDate;
     public DateTime DueDate => Loan.DueDate;
     public DateTime? ReturnDate => Loan.ReturnDate;
+    public int RenewalsCount => Loan.RenewalsCount;
+    public bool CanRenew => Loan.Status == LoanStatus.Active && Loan.RenewalsCount < LoanPolicy.MaximumRenewals;
     public LoanStatus Status => Loan.Status;
     public string StatusLabel => Loan.StatusLabel;
     public string LoanDateFormatted => LoanDate.ToString("MMM d, yyyy", EnglishCulture);

@@ -1,6 +1,7 @@
 using BiblioFlow.Desktop.Models;
 using BiblioFlow.Desktop.Services;
 using BiblioFlow.Desktop.Services.Interfaces;
+using BiblioFlow.Desktop.Services.Mock;
 using BiblioFlow.Desktop.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -78,11 +79,11 @@ public sealed class LoanTests
         var dueDate = loanDate.AddDays(14);
 
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            service.CreateLoanAsync(activeMember.Id, copy.Id, dueDate, loanDate));
+            ((MockLoanService)service).CreateLoanAsync(activeMember.Id, copy.Id, dueDate, loanDate));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateLoanAsync(inactiveMember.Id, copy.Id, loanDate, dueDate));
+            service.CreateLoanAsync(inactiveMember.Id, copy.Id));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateLoanAsync(activeMember.Id, unavailableCopy.Id, loanDate, dueDate));
+            service.CreateLoanAsync(activeMember.Id, unavailableCopy.Id));
     }
 
     [Fact]
@@ -94,11 +95,8 @@ public sealed class LoanTests
         var member = (await service.GetEligibleMembersAsync())[0];
         var copy = (await service.GetAvailableCopiesAsync())[0];
 
-        var loan = await service.CreateLoanAsync(
-            member.Id,
-            copy.Id,
-            DateTime.Today,
-            DateTime.Today.AddDays(14));
+        var loan = await service.CreateLoanAsync(member.Id, copy.Id);
+        Assert.Equal(LoanPolicy.LoanPeriodDays, (loan.DueDate - loan.LoanDate).TotalDays, precision: 3);
 
         var onLoanCopy = await copyService.GetCopyByIdAsync(copy.Id);
         Assert.NotNull(onLoanCopy);
@@ -107,7 +105,7 @@ public sealed class LoanTests
         Assert.Equal(LoanStatus.Active, loan.Status);
 
         var duplicate = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreateLoanAsync(member.Id, copy.Id, DateTime.Today, DateTime.Today.AddDays(14)));
+            service.CreateLoanAsync(member.Id, copy.Id));
         Assert.Contains("active loan", duplicate.Message, StringComparison.OrdinalIgnoreCase);
 
         var returned = await service.RegisterReturnAsync(loan.Id);
@@ -143,8 +141,6 @@ public sealed class LoanTests
         var copy = viewModel.AvailableCopies.Last();
         viewModel.SelectedMember = member;
         viewModel.SelectedCopy = copy;
-        viewModel.LoanDate = DateTime.Today;
-        viewModel.DueDate = DateTime.Today.AddDays(10);
 
         var closed = new TaskCompletionSource<Loan?>(TaskCreationOptions.RunContinuationsAsynchronously);
         viewModel.RequestClose += closed.SetResult;
@@ -166,23 +162,37 @@ public sealed class LoanTests
     }
 
     [Fact]
-    public async Task LoanEditor_InvalidDatesShowValidationWithoutReportingUnexpectedError()
+    public async Task LoanEditor_ShowsServerAssignedLoanPeriodInsteadOfEditableDates()
     {
         using var provider = CompositionRoot.Build();
         var service = provider.GetRequiredService<ILoanService>();
-        var errorReporter = new RecordingErrorReporter();
-        var viewModel = new LoanEditorViewModel(service, errorReporter);
+        var viewModel = new LoanEditorViewModel(service, new RecordingErrorReporter());
         await viewModel.InitializeAsync();
 
-        var copy = viewModel.SelectedCopy!;
-        viewModel.LoanDate = DateTime.Today;
-        viewModel.DueDate = DateTime.Today.AddDays(-1);
-        viewModel.SaveCommand.Execute(null);
+        Assert.Null(typeof(LoanEditorViewModel).GetProperty("LoanDate"));
+        Assert.Null(typeof(LoanEditorViewModel).GetProperty("DueDate"));
+        Assert.Contains("14 days", viewModel.LoanPeriodNotice);
+        Assert.Equal(
+            DateTime.Today.AddDays(LoanPolicy.LoanPeriodDays).ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US")),
+            viewModel.DueDatePreview);
+    }
 
-        Assert.Equal("The due date cannot be earlier than the loan date.", viewModel.ErrorMessage);
-        Assert.Null(viewModel.SavedLoan);
-        Assert.Empty(errorReporter.Exceptions);
-        Assert.Contains(await service.GetAvailableCopiesAsync(), item => item.Id == copy.Id);
+    [Fact]
+    public async Task MockLoanService_RenewsCurrentLoansUpToTheLimit()
+    {
+        using var provider = CompositionRoot.Build();
+        var service = provider.GetRequiredService<ILoanService>();
+        var member = (await service.GetEligibleMembersAsync())[0];
+        var copy = (await service.GetAvailableCopiesAsync())[0];
+        var loan = await service.CreateLoanAsync(member.Id, copy.Id);
+
+        var first = await service.RenewLoanAsync(loan.Id);
+        var second = await service.RenewLoanAsync(loan.Id);
+
+        Assert.Equal(loan.DueDate.AddDays(28), second.DueDate);
+        Assert.Equal(2, second.RenewalsCount);
+        Assert.Equal(1, first.RenewalsCount);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.RenewLoanAsync(loan.Id));
     }
 
     [Fact]
@@ -197,11 +207,7 @@ public sealed class LoanTests
         var eligibleCopy = (await loanService.GetAvailableCopiesAsync())[0];
         var copy = copiesViewModel.Copies.Single(item => item.Id == eligibleCopy.Id);
 
-        await loanService.CreateLoanAsync(
-            member.Id,
-            copy.Id,
-            DateTime.Today,
-            DateTime.Today.AddDays(14));
+        await loanService.CreateLoanAsync(member.Id, copy.Id);
 
         var timeout = DateTime.UtcNow.AddSeconds(5);
         BookCopy? refreshedCopy;

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Serialization;
 using BiblioFlow.Desktop.Models;
 using BiblioFlow.Desktop.Services.Interfaces;
+using static BiblioFlow.Desktop.Services.SupabaseRecordMapping;
 
 namespace BiblioFlow.Desktop.Services;
 
@@ -13,7 +14,7 @@ namespace BiblioFlow.Desktop.Services;
 public sealed class SupabaseMemberService : IMemberService
 {
     private const int RestPageSize = 1000;
-    private const string ProfileSelect = "id,full_name,email,role,status,created_at";
+    private const string ProfileSelect = ProfileColumns;
 
     private readonly SupabaseDataRestClient _dataClient;
     private readonly IUserSessionService _userSessionService;
@@ -66,7 +67,7 @@ public sealed class SupabaseMemberService : IMemberService
             parameters["status"] = $"eq.{ToDatabaseStatus(query.Status.Value)}";
         if (!string.IsNullOrWhiteSpace(query.SearchText))
         {
-            var pattern = QuoteFilterValue($"*{EscapeFilterText(query.SearchText.Trim())}*");
+            var pattern = ContainsPattern(query.SearchText);
             parameters["or"] = $"(full_name.ilike.{pattern},email.ilike.{pattern})";
         }
 
@@ -201,36 +202,6 @@ public sealed class SupabaseMemberService : IMemberService
             throw new ArgumentOutOfRangeException(nameof(query.Status), "Select a valid account status.");
     }
 
-    private static MemberProfile MapProfile(ProfileRow row)
-    {
-        if (!Guid.TryParse(row.Id, out var id) || id == Guid.Empty)
-            throw InvalidData("Supabase returned an invalid profile ID.");
-        if (string.IsNullOrWhiteSpace(row.FullName))
-            throw InvalidData("Supabase returned an invalid profile name.");
-
-        return new MemberProfile
-        {
-            Id = id,
-            FullName = row.FullName,
-            Email = string.IsNullOrWhiteSpace(row.Email) ? null : row.Email,
-            Role = row.Role switch
-            {
-                "member" => ProfileRole.Member,
-                "librarian" => ProfileRole.Librarian,
-                "admin" => ProfileRole.Admin,
-                _ => throw InvalidData("Supabase returned an unsupported profile role.")
-            },
-            Status = row.Status switch
-            {
-                "active" => ProfileStatus.Active,
-                "sanctioned" => ProfileStatus.Sanctioned,
-                "deregistered" => ProfileStatus.Deregistered,
-                _ => throw InvalidData("Supabase returned an unsupported profile status.")
-            },
-            CreatedAt = row.CreatedAt.LocalDateTime
-        };
-    }
-
     private static string GetSortColumn(MemberSortField field) => field switch
     {
         MemberSortField.Id => "id",
@@ -257,42 +228,7 @@ public sealed class SupabaseMemberService : IMemberService
         _ => throw new ArgumentOutOfRangeException(nameof(status), status, "Select a valid account status.")
     };
 
-    private static string QuoteFilterValue(string value) => $"\"{value}\"";
-
-    private static string EscapeFilterText(string value) =>
-        value
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-            .Replace(",", "\\,", StringComparison.Ordinal)
-            .Replace("(", "\\(", StringComparison.Ordinal)
-            .Replace(")", "\\)", StringComparison.Ordinal)
-            .Replace("*", "\\*", StringComparison.Ordinal);
-
-    private static SupabaseDataException InvalidData(string message) =>
-        new(HttpStatusCode.OK, null, message);
-
     private sealed record SetRolePayload(
         [property: JsonPropertyName("p_user_id")] Guid UserId,
         [property: JsonPropertyName("p_role")] string Role);
-
-    private sealed class ProfileRow
-    {
-        [JsonPropertyName("id")]
-        public string? Id { get; init; }
-
-        [JsonPropertyName("full_name")]
-        public string? FullName { get; init; }
-
-        [JsonPropertyName("email")]
-        public string? Email { get; init; }
-
-        [JsonPropertyName("role")]
-        public string? Role { get; init; }
-
-        [JsonPropertyName("status")]
-        public string? Status { get; init; }
-
-        [JsonPropertyName("created_at")]
-        public DateTimeOffset CreatedAt { get; init; }
-    }
 }

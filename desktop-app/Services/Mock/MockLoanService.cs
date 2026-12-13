@@ -164,6 +164,18 @@ public sealed class MockLoanService : ILoanService
             .ToArray();
     }
 
+    public Task<Loan> CreateLoanAsync(
+        Guid memberId,
+        Guid copyId,
+        CancellationToken cancellationToken = default)
+    {
+        var loanDate = _timeProvider.GetLocalNow().DateTime;
+        return CreateLoanAsync(memberId, copyId, loanDate, loanDate.AddDays(LoanPolicy.LoanPeriodDays), cancellationToken);
+    }
+
+    /// <summary>
+    /// Mock-only seeding hook that allows explicit dates (for example, to simulate late returns in tests).
+    /// </summary>
     public async Task<Loan> CreateLoanAsync(
         Guid memberId,
         Guid copyId,
@@ -288,6 +300,61 @@ public sealed class MockLoanService : ILoanService
             }
             await _reservationService.DispatchPendingReservationsAsync(copy.BookId, CancellationToken.None);
             return loan.Clone();
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    public async Task<Loan> RenewLoanAsync(
+        Guid loanId,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureOperatorCanProcessLoans();
+        if (loanId == Guid.Empty)
+            throw new ArgumentException("A valid loan is required.", nameof(loanId));
+
+        await EnsureInitializedAsync(cancellationToken);
+        await _writeGate.WaitAsync(cancellationToken);
+        try
+        {
+            RefreshOverdueStatuses(DateTime.Now);
+            var index = _loans.FindIndex(item => item.Id == loanId);
+            if (index < 0)
+                throw new KeyNotFoundException("The selected loan could not be found.");
+
+            var loan = _loans[index];
+            if (loan.Status != LoanStatus.Active || loan.DueDate <= DateTime.Now)
+                throw new InvalidOperationException("Only current, non-overdue loans can be renewed.");
+            if (loan.RenewalsCount >= LoanPolicy.MaximumRenewals)
+            {
+                throw new InvalidOperationException(
+                    $"This loan has reached the limit of {LoanPolicy.MaximumRenewals} renewals.");
+            }
+
+            var copy = await _copyService.GetCopyByIdAsync(loan.CopyId, cancellationToken)
+                ?? throw new KeyNotFoundException("The physical copy associated with this loan could not be found.");
+            if (await _reservationService.HasOutstandingReservationsAsync(copy.BookId, cancellationToken))
+            {
+                throw new InvalidOperationException(
+                    "This loan cannot be renewed while the book has active reservations.");
+            }
+
+            var renewed = new Loan
+            {
+                Id = loan.Id,
+                MemberId = loan.MemberId,
+                CopyId = loan.CopyId,
+                LoanDate = loan.LoanDate,
+                DueDate = loan.DueDate.AddDays(LoanPolicy.LoanPeriodDays),
+                RenewalsCount = loan.RenewalsCount + 1,
+                Status = LoanStatus.Active,
+                CreatedAt = loan.CreatedAt,
+                UpdatedAt = DateTime.Now
+            };
+            _loans[index] = renewed;
+            return renewed.Clone();
         }
         finally
         {

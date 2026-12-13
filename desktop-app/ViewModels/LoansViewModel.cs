@@ -330,6 +330,8 @@ public sealed class LoansViewModel : ViewModelBase
             var action = await _dialogService.ShowLoanDetailsAsync(latest);
             if (action == LoanDetailsAction.ReturnRequested)
                 await RegisterReturnAsync(latest);
+            else if (action == LoanDetailsAction.RenewRequested)
+                await RenewLoanAsync(latest);
         }
         catch (Exception ex)
         {
@@ -354,13 +356,44 @@ public sealed class LoansViewModel : ViewModelBase
             await LoadLoansAsync();
             ShowFeedback($"Return registered for copy {loan.InventoryCode}.", false);
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex) when (
+            ex is InvalidOperationException or KeyNotFoundException or UnauthorizedAccessException)
         {
             ShowFeedback(ex.Message, true);
         }
         catch (Exception ex)
         {
             ShowFeedback("Could not register the return. Please try again.", true);
+            _errorReporter.Report(ex);
+        }
+    }
+
+    public async Task RenewLoanAsync(LoanListItem? loan)
+    {
+        if (loan is null)
+            return;
+        if (!loan.CanRenew)
+        {
+            ShowFeedback("Only current, non-overdue loans below the renewal limit can be renewed.", true);
+            return;
+        }
+
+        try
+        {
+            var renewed = await _loanService.RenewLoanAsync(loan.Id);
+            await LoadLoansAsync();
+            ShowFeedback(
+                $"Loan renewed. The new due date is {renewed.DueDate.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))}.",
+                false);
+        }
+        catch (Exception ex) when (
+            ex is InvalidOperationException or KeyNotFoundException or UnauthorizedAccessException)
+        {
+            ShowFeedback(ex.Message, true);
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback("Could not renew the loan. Please try again.", true);
             _errorReporter.Report(ex);
         }
     }

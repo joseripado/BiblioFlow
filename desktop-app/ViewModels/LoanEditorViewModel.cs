@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Windows.Input;
 using BiblioFlow.Desktop.Models;
 using BiblioFlow.Desktop.Services.Interfaces;
@@ -12,8 +13,6 @@ public sealed class LoanEditorViewModel : ObservableObject
     private readonly IUserFacingErrorReporter _errorReporter;
     private MemberProfile? _selectedMember;
     private BookCopy? _selectedCopy;
-    private DateTime? _loanDate = DateTime.Today;
-    private DateTime? _dueDate = DateTime.Today.AddDays(14);
     private string? _errorMessage;
     private bool _isLoading;
     private bool _isSaving;
@@ -29,7 +28,12 @@ public sealed class LoanEditorViewModel : ObservableObject
     public ObservableCollection<MemberProfile> Members { get; } = [];
     public ObservableCollection<BookCopy> AvailableCopies { get; } = [];
     public string DialogTitle => "Create Loan";
-    public string DialogSubtitle => "Select an active member, an available copy and the loan dates.";
+    public string DialogSubtitle => "Select an active member and an available copy.";
+    public string LoanDatePreview => "Today, when the loan is created";
+    public string DueDatePreview =>
+        DateTime.Today.AddDays(LoanPolicy.LoanPeriodDays).ToString("MMMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
+    public string LoanPeriodNotice =>
+        $"Loan dates are assigned by the library system. Every loan is due {LoanPolicy.LoanPeriodDays} days after it is created.";
     public string SaveButtonText => "Create Loan";
     public Loan? SavedLoan { get; private set; }
     public event Action<Loan?>? RequestClose;
@@ -53,32 +57,6 @@ public sealed class LoanEditorViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedCopy, value))
                 UpdateCanSave();
-        }
-    }
-
-    public DateTime? LoanDate
-    {
-        get => _loanDate;
-        set
-        {
-            if (SetProperty(ref _loanDate, value))
-            {
-                ClearError();
-                UpdateCanSave();
-            }
-        }
-    }
-
-    public DateTime? DueDate
-    {
-        get => _dueDate;
-        set
-        {
-            if (SetProperty(ref _dueDate, value))
-            {
-                ClearError();
-                UpdateCanSave();
-            }
         }
     }
 
@@ -162,30 +140,13 @@ public sealed class LoanEditorViewModel : ObservableObject
             ErrorMessage = "Select an available physical copy.";
             return;
         }
-        if (!LoanDate.HasValue)
-        {
-            ErrorMessage = "A loan date is required.";
-            return;
-        }
-        if (!DueDate.HasValue)
-        {
-            ErrorMessage = "A due date is required.";
-            return;
-        }
-        if (DueDate.Value < LoanDate.Value)
-        {
-            ErrorMessage = "The due date cannot be earlier than the loan date.";
-            return;
-        }
 
         IsSaving = true;
         try
         {
             SavedLoan = await _loanService.CreateLoanAsync(
                 SelectedMember.Id,
-                SelectedCopy.Id,
-                LoanDate.Value,
-                DueDate.Value);
+                SelectedCopy.Id);
             RequestClose?.Invoke(SavedLoan);
         }
         catch (Exception ex) when (
@@ -202,12 +163,6 @@ public sealed class LoanEditorViewModel : ObservableObject
         {
             IsSaving = false;
         }
-    }
-
-    private void ClearError()
-    {
-        if (HasError)
-            ErrorMessage = null;
     }
 
     private void UpdateCanSave()

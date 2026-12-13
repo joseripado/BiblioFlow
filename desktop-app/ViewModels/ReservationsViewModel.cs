@@ -53,7 +53,10 @@ public sealed class ReservationsViewModel : ViewModelBase
         _searchStateService.Changed += OnSharedSearchChanged;
 
         LoadCommand = new AsyncRelayCommand(InitializeAsync, errorReporter: _errorReporter);
-        NewReservationCommand = new AsyncRelayCommand(CreateReservationAsync, errorReporter: _errorReporter);
+        NewReservationCommand = new AsyncRelayCommand(
+            CreateReservationAsync,
+            () => CanCreateReservations,
+            _errorReporter);
         ViewDetailsCommand = new AsyncRelayCommand<ReservationListItem>(
             ViewReservationDetailsAsync,
             errorReporter: _errorReporter);
@@ -61,6 +64,10 @@ public sealed class ReservationsViewModel : ViewModelBase
             CancelReservationAsync,
             reservation => reservation is not null &&
                            reservation.Status is ReservationStatus.Pending or ReservationStatus.ReadyForPickup,
+            _errorReporter);
+        PickupReservationCommand = new AsyncRelayCommand<ReservationListItem>(
+            PickupReservationAsync,
+            CanPickup,
             _errorReporter);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         PreviousPageCommand = new RelayCommand(GoToPreviousPage, () => CanGoPreviousPage);
@@ -84,6 +91,13 @@ public sealed class ReservationsViewModel : ViewModelBase
     public ICommand NewReservationCommand { get; }
     public ICommand ViewDetailsCommand { get; }
     public ICommand CancelReservationCommand { get; }
+    public ICommand PickupReservationCommand { get; }
+    public bool CanCreateReservations => _reservationService.CanCreateReservations;
+    public bool CanProcessPickups => _reservationService.CanProcessPickups;
+    public string? ReservationCreationNotice => CanCreateReservations
+        ? null
+        : "New reservations are created by members from their own account. Staff cannot reserve on behalf of a member.";
+    public bool HasReservationCreationNotice => !CanCreateReservations;
     public RelayCommand ClearFiltersCommand { get; }
     public RelayCommand PreviousPageCommand { get; }
     public RelayCommand NextPageCommand { get; }
@@ -325,6 +339,12 @@ public sealed class ReservationsViewModel : ViewModelBase
 
     public async Task CreateReservationAsync()
     {
+        if (!CanCreateReservations)
+        {
+            ShowFeedback(ReservationCreationNotice!, true);
+            return;
+        }
+
         try
         {
             var created = await _dialogService.ShowCreateReservationAsync();
@@ -391,6 +411,45 @@ public sealed class ReservationsViewModel : ViewModelBase
             _errorReporter.Report(ex);
         }
     }
+
+    public async Task PickupReservationAsync(ReservationListItem? reservation)
+    {
+        if (reservation is null)
+            return;
+        if (!CanPickup(reservation))
+        {
+            ShowFeedback(
+                $"Only reservations that are ready for pickup within the {LoanPolicy.ReservationPickupHours}-hour deadline can be picked up.",
+                true);
+            return;
+        }
+
+        try
+        {
+            await _reservationService.PickupReservationAsync(reservation.Id);
+            await LoadReservationsAsync();
+            ShowFeedback(
+                $"Reservation picked up. Copy {reservation.InventoryCode} is now on loan for {LoanPolicy.LoanPeriodDays} days.",
+                false);
+        }
+        catch (Exception ex) when (
+            ex is ArgumentException or InvalidOperationException or KeyNotFoundException or UnauthorizedAccessException)
+        {
+            ShowFeedback(ex.Message, true);
+            await LoadReservationsAsync();
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback("Could not process the pickup. Please try again.", true);
+            _errorReporter.Report(ex);
+        }
+    }
+
+    private bool CanPickup(ReservationListItem? reservation) =>
+        reservation is not null &&
+        CanProcessPickups &&
+        reservation.Status == ReservationStatus.ReadyForPickup &&
+        reservation.PickupDeadline > DateTimeOffset.Now;
 
     private void ClearFilters()
     {

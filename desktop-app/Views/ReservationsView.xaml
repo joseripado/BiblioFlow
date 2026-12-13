@@ -57,6 +57,7 @@
         </Border>
 
         <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="14,12" Margin="0,0,0,16">
+            <StackPanel>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" MinWidth="170" />
@@ -98,8 +99,13 @@
                         Visibility="{Binding HasActiveFilters, Converter={StaticResource BoolToVisConverter}}"
                         Margin="10,0,8,0" />
                 <Button Grid.Column="8" Style="{StaticResource PrimaryButtonStyle}"
-                        Content="{StaticResource NewReservation}" Command="{Binding NewReservationCommand}" />
+                        Content="{StaticResource NewReservation}" Command="{Binding NewReservationCommand}"
+                        ToolTip="{Binding ReservationCreationNotice}" ToolTipService.ShowOnDisabled="True" />
             </Grid>
+            <TextBlock Text="{Binding ReservationCreationNotice}" Style="{StaticResource CaptionTextStyle}"
+                       TextWrapping="Wrap" Margin="2,10,0,0"
+                       Visibility="{Binding HasReservationCreationNotice, Converter={StaticResource BoolToVisConverter}}" />
+            </StackPanel>
         </Border>
 
         <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="20,16">
@@ -170,7 +176,7 @@
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="{StaticResource ActionsHeader}" CanUserSort="False"
-                                                Width="170">
+                                                Width="230">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -184,6 +190,12 @@
                                                 Content="{StaticResource CancelReservation}"
                                                 Command="{Binding DataContext.CancelReservationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                                 CommandParameter="{Binding}" />
+                                        <Button Style="{StaticResource RowActionButtonStyle}"
+                                                Content="{StaticResource PickupReservation}"
+                                                ToolTip="{StaticResource PickupReservationTooltip}"
+                                                Command="{Binding DataContext.PickupReservationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Visibility="{Binding DataContext.CanProcessPickups, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisConverter}}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

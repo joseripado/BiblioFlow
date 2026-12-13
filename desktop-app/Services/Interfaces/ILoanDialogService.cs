@@ -5,7 +5,8 @@ namespace BiblioFlow.Desktop.Services.Interfaces;
 public enum LoanDetailsAction
 {
     Closed,
-    ReturnRequested
+    ReturnRequested,
+    RenewRequested
 }
 
 public interface ILoanDialogService

@@ -219,15 +219,11 @@ public sealed class ReservationTests
         var assignedCopyId = reservation.CopyId!.Value;
         Assert.DoesNotContain(await loanService.GetAvailableCopiesAsync(), item => item.Id == assignedCopyId);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            loanService.CreateLoanAsync(member.Id, assignedCopyId, DateTime.Today, DateTime.Today.AddDays(14)));
+            loanService.CreateLoanAsync(member.Id, assignedCopyId));
 
         await reservationService.CancelReservationAsync(reservation.Id);
         Assert.Contains(await loanService.GetAvailableCopiesAsync(), item => item.Id == assignedCopyId);
-        var loan = await loanService.CreateLoanAsync(
-            member.Id,
-            assignedCopyId,
-            DateTime.Today,
-            DateTime.Today.AddDays(14));
+        var loan = await loanService.CreateLoanAsync(member.Id, assignedCopyId);
         Assert.Equal(LoanStatus.Active, loan.Status);
     }
 

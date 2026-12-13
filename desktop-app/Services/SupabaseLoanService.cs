@@ -14,7 +14,7 @@ public sealed class SupabaseLoanService : ILoanService
 {
     private const int RestPageSize = 1000;
     private const int SearchMatchLimit = 100;
-    private const string LoanColumns =
+    internal const string LoanColumns =
         "id,user_id,copy_id,loan_date,due_date,return_date,renewals_count,status,created_at,updated_at";
     private const string LoanSelect =
         LoanColumns + ",profiles(" + ProfileColumns + "),copies(" + CopyColumns + ",books(id,title,isbn,authors))";
@@ -367,7 +367,7 @@ public sealed class SupabaseLoanService : ILoanService
     private static LoanListItem MapListItem(LoanRow row, DateTimeOffset now) =>
         new(MapLoan(row, now), MapProfile(row.Member), MapCopy(row.Copy, null));
 
-    private static Loan MapLoan(LoanRow row, DateTimeOffset now)
+    internal static Loan MapLoan(LoanRow row, DateTimeOffset now)
     {
         var storedStatus = row.Status switch
         {
@@ -430,7 +430,7 @@ public sealed class SupabaseLoanService : ILoanService
         public string? BookId { get; init; }
     }
 
-    private sealed class LoanRow
+    internal sealed class LoanRow
     {
         [JsonPropertyName("id")]
         public string? Id { get; init; }

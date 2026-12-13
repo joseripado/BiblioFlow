@@ -56,7 +56,6 @@ public static class CompositionRoot
         services.AddSingleton<INavigationViewModelFactory, NavigationViewModelFactory>();
 
         services.AddSingleton<DashboardViewModel>();
-        services.AddSingleton<SanctionsViewModel>();
         services.AddSingleton<ReportsViewModel>();
         services.AddTransient<LoginViewModel>();
         services.AddTransient<LoanDetailsViewModel>();
@@ -82,12 +81,18 @@ public static class CompositionRoot
             services.AddSingleton<SupabaseDataRestClient>();
             services.AddSingleton<SupabaseBookService>();
             services.AddSingleton<SupabaseCopyService>();
-            // Members, Settings, Loans and Reservations use Supabase. The shared IMemberService,
-            // ILoanService and IReservationService registrations stay mock so that Sanctions,
-            // Dashboard and Reports keep working on consistent mock data.
+            // Members, Settings, Loans, Reservations and Sanctions use Supabase. The shared
+            // IMemberService, ILoanService, IReservationService and ISanctionService registrations
+            // stay mock so that Dashboard and Reports keep working on consistent mock data.
             services.AddSingleton<SupabaseMemberService>();
             services.AddSingleton<SupabaseLoanService>();
             services.AddSingleton<SupabaseReservationService>();
+            services.AddSingleton<SupabaseSanctionService>();
+            services.AddSingleton<SanctionsViewModel>(provider => new SanctionsViewModel(
+                provider.GetRequiredService<SupabaseSanctionService>(),
+                provider.GetRequiredService<ISanctionDialogService>(),
+                provider.GetRequiredService<ISearchStateService>(),
+                provider.GetRequiredService<IUserFacingErrorReporter>()));
             services.AddSingleton<LoansViewModel>(provider => new LoansViewModel(
                 provider.GetRequiredService<SupabaseLoanService>(),
                 provider.GetRequiredService<ILoanDialogService>(),
@@ -141,6 +146,7 @@ public static class CompositionRoot
             services.AddTransient<LoanEditorViewModel>();
             services.AddSingleton<ReservationsViewModel>();
             services.AddTransient<ReservationEditorViewModel>();
+            services.AddSingleton<SanctionsViewModel>();
             services.AddSingleton<SettingsViewModel>();
         }
 

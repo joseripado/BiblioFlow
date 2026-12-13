@@ -10,7 +10,7 @@ namespace BiblioFlow.Desktop.Services;
 /// every state change goes through the create_loan, return_loan and renew_loan RPCs, which
 /// own loan dates, copy statuses, sanctions and reservation dispatching.
 /// </summary>
-public sealed class SupabaseLoanService : ILoanService
+public sealed class SupabaseLoanService : ILoanService, IOverdueLoanCountService
 {
     private const int RestPageSize = 1000;
     private const int SearchMatchLimit = 100;
@@ -130,6 +130,26 @@ public sealed class SupabaseLoanService : ILoanService
             Page = page.Page,
             PageSize = pageSize
         };
+    }
+
+    /// <summary>
+    /// Exact count of overdue loans: rows already marked overdue plus active loans past their due date
+    /// (the maintenance job may not have run yet). Reads one row at most.
+    /// </summary>
+    public async Task<int> GetOverdueLoanCountAsync(CancellationToken cancellationToken = default)
+    {
+        EnsureStaff();
+        var page = await _dataClient.GetPageAsync<IdRow>(
+            "loans",
+            new Dictionary<string, string>
+            {
+                ["select"] = "id",
+                ["or"] = $"(status.eq.overdue,and(status.eq.active,due_date.lt.{QuoteFilterValue(FormatTimestamp(_timeProvider.GetUtcNow()))}))"
+            },
+            1,
+            1,
+            cancellationToken);
+        return page.TotalCount;
     }
 
     public async Task<LoanListItem?> GetLoanByIdAsync(

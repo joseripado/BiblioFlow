@@ -75,6 +75,9 @@ public sealed class LoansViewModel : ViewModelBase
         new("Returned", LoanStatus.Returned)
     ];
 
+    /// <summary>Raised after a loan is created, returned or renewed.</summary>
+    public event Action? LoansChanged;
+
     public ICommand LoadCommand { get; }
     public ICommand NewLoanCommand { get; }
     public ICommand ViewDetailsCommand { get; }
@@ -310,6 +313,7 @@ public sealed class LoansViewModel : ViewModelBase
             if (created is null)
                 return;
             await LoadLoansAsync();
+            LoansChanged?.Invoke();
             ShowFeedback("Loan created successfully.", false);
         }
         catch (Exception ex)
@@ -354,6 +358,7 @@ public sealed class LoansViewModel : ViewModelBase
         {
             await _loanService.RegisterReturnAsync(loan.Id);
             await LoadLoansAsync();
+            LoansChanged?.Invoke();
             ShowFeedback($"Return registered for copy {loan.InventoryCode}.", false);
         }
         catch (Exception ex) when (
@@ -382,6 +387,7 @@ public sealed class LoansViewModel : ViewModelBase
         {
             var renewed = await _loanService.RenewLoanAsync(loan.Id);
             await LoadLoansAsync();
+            LoansChanged?.Invoke();
             ShowFeedback(
                 $"Loan renewed. The new due date is {renewed.DueDate.ToString("MMMM d, yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-US"))}.",
                 false);

@@ -127,17 +127,33 @@
                         Padding="12,10"
                         CornerRadius="8"
                         Background="{StaticResource SidebarSurfaceBrush}">
-                    <StackPanel>
+                    <StackPanel ToolTip="{Binding EnvironmentStatus.Detail}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Ellipse Width="8" Height="8" Fill="#22C55E" Margin="0,0,8,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{StaticResource LocalMockEnvironment}"
+                            <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <!-- Disconnected (red) unless a known state applies. -->
+                                        <Setter Property="Fill" Value="#EF4444" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding EnvironmentStatus.Kind}" Value="Connected">
+                                                <Setter Property="Fill" Value="#22C55E" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding EnvironmentStatus.Kind}" Value="Mock">
+                                                <Setter Property="Fill" Value="#F59E0B" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding EnvironmentStatus.Label}"
                                        FontSize="12"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource SidebarTextBrush}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding CurrentOperator.LibraryBranch}"
+                        <TextBlock Text="{Binding EnvironmentStatus.Detail}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource SidebarMutedTextBrush}"
+                                   TextTrimming="CharacterEllipsis"
                                    Margin="16,3,0,0" />
                     </StackPanel>
                 </Border>

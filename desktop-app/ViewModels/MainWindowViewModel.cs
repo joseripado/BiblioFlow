@@ -23,6 +23,14 @@ public sealed class MainWindowViewModel : ObservableObject
     private readonly LoansViewModel _loansViewModel;
     private readonly ReservationsViewModel _reservationsViewModel;
     private readonly Dictionary<NavigationSection, ViewModelBase> _sectionCache = [];
+    private readonly IOverdueLoanCountService? _overdueLoanCountService;
+    private readonly NavigationItem? _loansNavigationItem;
+    private int _overdueBadgeVersion;
+    private long? _overdueBadgeUpdatedAt;
+    private bool _isInitializing;
+
+    /// <summary>Navigating back to Dashboard or Loans re-reads the count only if it is older than this.</summary>
+    internal static readonly TimeSpan OverdueBadgeFreshness = TimeSpan.FromSeconds(30);
 
     private NavigationItem _selectedNavigationItem;
     private ViewModelBase _currentViewModel;
@@ -42,7 +50,8 @@ public sealed class MainWindowViewModel : ObservableObject
         INavigationViewModelFactory viewModelFactory,
         ISearchStateService searchStateService,
         IApplicationPreferencesService preferencesService,
-        ILogger<MainWindowViewModel> logger)
+        ILogger<MainWindowViewModel> logger,
+        IOverdueLoanCountService? overdueLoanCountService = null)
     {
         ArgumentNullException.ThrowIfNull(userSessionService);
         _navigationService = navigationService ?? throw new ArgumentNullException(nameof(navigationService));
@@ -52,10 +61,21 @@ public sealed class MainWindowViewModel : ObservableObject
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
 
         CurrentOperator = userSessionService.GetCurrentOperator();
+        EnvironmentStatus = EnvironmentStatus.FromSession(userSessionService);
 
+        // Copies: the catalog's items are shared, and this window updates badges on its own items.
         foreach (var item in _navigationService.GetNavigationItems())
         {
-            NavigationItems.Add(item);
+            NavigationItems.Add(item.Clone());
+        }
+
+        // With a live overdue count (Supabase mode) the Loans badge shows only real data; mock mode keeps its catalog badge.
+        _overdueLoanCountService = overdueLoanCountService;
+        if (_overdueLoanCountService is not null)
+        {
+            _loansNavigationItem = NavigationItems.FirstOrDefault(item => item.Section == NavigationSection.Loans);
+            if (_loansNavigationItem is not null)
+                _loansNavigationItem.BadgeText = null;
         }
 
         _dashboardViewModel = dashboardViewModel ?? throw new ArgumentNullException(nameof(dashboardViewModel));
@@ -65,6 +85,11 @@ public sealed class MainWindowViewModel : ObservableObject
         _loansViewModel = loansViewModel ?? throw new ArgumentNullException(nameof(loansViewModel));
         _reservationsViewModel = reservationsViewModel ?? throw new ArgumentNullException(nameof(reservationsViewModel));
         _dashboardViewModel.ConfigureNavigation(NavigateTo);
+        if (_overdueLoanCountService is not null)
+        {
+            _dashboardViewModel.SummaryLoaded += summary => ApplyOverdueLoanCount(summary.OverdueLoans);
+            _loansViewModel.LoansChanged += () => _ = RefreshOverdueLoanBadgeAsync();
+        }
         _sectionCache[NavigationSection.Dashboard] = _dashboardViewModel;
         _sectionCache[NavigationSection.Catalog] = _catalogViewModel;
         _sectionCache[NavigationSection.Copies] = _copiesViewModel;
@@ -84,6 +109,7 @@ public sealed class MainWindowViewModel : ObservableObject
     public ObservableCollection<NavigationItem> NavigationItems { get; } = [];
 
     public UserSession CurrentOperator { get; }
+    public EnvironmentStatus EnvironmentStatus { get; }
 
     public ICommand NavigateCommand { get; }
     public ICommand SignOutCommand { get; }
@@ -136,6 +162,70 @@ public sealed class MainWindowViewModel : ObservableObject
         System.Globalization.CultureInfo.GetCultureInfo("en-US"));
 
     public async Task InitializeAsync()
+    {
+        _isInitializing = true;
+        try
+        {
+            await InitializeSectionsAsync();
+        }
+        finally
+        {
+            _isInitializing = false;
+            // The dashboard load normally supplies the count; read it only if that did not happen.
+            if (_overdueBadgeUpdatedAt is null)
+                await RefreshOverdueLoanBadgeAsync();
+        }
+    }
+
+    /// <summary>
+    /// Reads the overdue loan count and updates the Loans badge. Failures keep the last known value
+    /// (hidden if none was ever loaded) and are logged instead of surfacing to the user.
+    /// </summary>
+    public async Task RefreshOverdueLoanBadgeAsync()
+    {
+        if (_overdueLoanCountService is null)
+            return;
+
+        var version = ++_overdueBadgeVersion;
+        try
+        {
+            var count = await _overdueLoanCountService.GetOverdueLoanCountAsync();
+            if (version == _overdueBadgeVersion)
+                ApplyOverdueLoanCount(count);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogWarning(exception, "Could not refresh the overdue loan badge.");
+        }
+    }
+
+    private void ApplyOverdueLoanCount(int count)
+    {
+        // Any in-flight request is older than this value, so its result must not overwrite it.
+        _overdueBadgeVersion++;
+        _overdueBadgeUpdatedAt = Environment.TickCount64;
+        if (_loansNavigationItem is not null)
+        {
+            _loansNavigationItem.BadgeText = count > 0
+                ? count.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("en-US"))
+                : null;
+        }
+    }
+
+    private void RefreshOverdueLoanBadgeIfStale()
+    {
+        if (_overdueLoanCountService is null || _isInitializing)
+            return;
+        if (_overdueBadgeUpdatedAt is { } updatedAt &&
+            Environment.TickCount64 - updatedAt < OverdueBadgeFreshness.TotalMilliseconds)
+        {
+            return;
+        }
+
+        _ = RefreshOverdueLoanBadgeAsync();
+    }
+
+    private async Task InitializeSectionsAsync()
     {
         try
         {
@@ -211,6 +301,8 @@ public sealed class MainWindowViewModel : ObservableObject
 
         CurrentViewModel = vm;
         CurrentViewModel.OnSearchQueryChanged(_searchQuery);
+        if (section is NavigationSection.Dashboard or NavigationSection.Loans)
+            RefreshOverdueLoanBadgeIfStale();
         if (isNewViewModel && vm is ReportsViewModel reportsViewModel)
             _ = reportsViewModel.InitializeAsync();
         if (isNewViewModel && vm is SettingsViewModel settingsViewModel)

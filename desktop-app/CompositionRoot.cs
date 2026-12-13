@@ -83,6 +83,8 @@ public static class CompositionRoot
             // service interfaces remain only so mock-mode services can still be resolved.
             services.AddSingleton<SupabaseMemberService>();
             services.AddSingleton<SupabaseLoanService>();
+            services.AddSingleton<IOverdueLoanCountService>(
+                provider => provider.GetRequiredService<SupabaseLoanService>());
             services.AddSingleton<SupabaseReservationService>();
             services.AddSingleton<SupabaseSanctionService>();
             services.AddSingleton<SupabaseDashboardService>();

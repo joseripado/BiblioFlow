@@ -4,7 +4,6 @@
     <!-- Main window -->
     <system:String x:Key="MainWindowTitle">BiblioFlow Desktop - Library Management</system:String>
     <system:String x:Key="LibraryManagement">LIBRARY MANAGEMENT</system:String>
-    <system:String x:Key="LocalMockEnvironment">Local environment - Mock</system:String>
     <system:String x:Key="GlobalSearchPlaceholder">Search by member, book, code or ISBN...</system:String>
     <system:String x:Key="ClearSearch">Clear search</system:String>
     <system:String x:Key="SignOut">Sign Out</system:String>

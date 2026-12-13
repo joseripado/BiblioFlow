@@ -35,6 +35,9 @@ public sealed class DashboardViewModel : ViewModelBase
         NavigateToSectionCommand = new RelayCommand<NavigationSection>(section => _navigateAction(section));
     }
 
+    /// <summary>Raised after dashboard figures load, so other views can reuse them without new requests.</summary>
+    public event Action<DashboardSummary>? SummaryLoaded;
+
     public ObservableCollection<KpiCardModel> KpiCards { get; } = [];
     public ObservableCollection<RecentLoanItem> FilteredRecentLoans { get; } = [];
     public ObservableCollection<LibraryNotice> Notices { get; } = [];
@@ -113,6 +116,7 @@ public sealed class DashboardViewModel : ViewModelBase
             var data = await _dashboardService.GetDashboardDataAsync();
 
             BuildKpiCards(data.Summary);
+            SummaryLoaded?.Invoke(data.Summary);
 
             _allRecentLoans.Clear();
             _allRecentLoans.AddRange(data.RecentLoans);

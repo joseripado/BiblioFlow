@@ -380,13 +380,16 @@ public sealed class SupabaseLoanReservationTests
     }
 
     [Fact]
-    public async Task CancelReservation_CallsCancelReservationRpcAndMapsInvalidState()
+    public async Task CancelReservation_ChecksCurrentStateThenCallsCancelReservationRpc()
     {
-        var calls = new List<(string Path, string Body)>();
+        var rpcCalls = new List<(string Path, string Body)>();
         using var httpClient = CreateHttpClient(async request =>
         {
-            calls.Add((request.RequestUri!.AbsolutePath, await request.Content!.ReadAsStringAsync()));
-            return calls.Count == 1
+            if (request.Method == HttpMethod.Get)
+                return JsonResponse($"[{ReservationJson(ReservationId, "ready_for_pickup", CopyId, Now.AddHours(10))}]");
+
+            rpcCalls.Add((request.RequestUri!.AbsolutePath, await request.Content!.ReadAsStringAsync()));
+            return rpcCalls.Count == 1
                 ? JsonResponse(ReservationJson(ReservationId, "cancelled", null, null, includeEmbeds: false))
                 : ErrorResponse(HttpStatusCode.BadRequest, "P0001", "Only pending or ready reservations can be cancelled");
         });
@@ -396,22 +399,25 @@ public sealed class SupabaseLoanReservationTests
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.CancelReservationAsync(ReservationId));
 
-        Assert.EndsWith("/rest/v1/rpc/cancel_reservation", calls[0].Path, StringComparison.Ordinal);
-        Assert.Equal($$"""{"p_reservation_id":"{{ReservationId:D}}"}""", calls[0].Body);
+        Assert.EndsWith("/rest/v1/rpc/cancel_reservation", rpcCalls[0].Path, StringComparison.Ordinal);
+        Assert.Equal($$"""{"p_reservation_id":"{{ReservationId:D}}"}""", rpcCalls[0].Body);
         Assert.Equal(ReservationStatus.Cancelled, cancelled.Status);
         Assert.Equal("Only pending or ready-for-pickup reservations can be cancelled.", exception.Message);
     }
 
     [Fact]
-    public async Task PickupReservation_CallsPickupRpcAndMapsExpiredDeadline()
+    public async Task PickupReservation_ChecksCurrentStateThenCallsPickupRpc()
     {
-        var calls = 0;
+        var rpcCalls = 0;
         string? path = null;
         using var httpClient = CreateHttpClient(request =>
         {
-            calls++;
+            if (request.Method == HttpMethod.Get)
+                return JsonResponse($"[{ReservationJson(ReservationId, "ready_for_pickup", CopyId, Now.AddHours(10))}]");
+
+            rpcCalls++;
             path = request.RequestUri!.AbsolutePath;
-            return calls == 1
+            return rpcCalls == 1
                 ? JsonResponse(ReservationJson(ReservationId, "completed", CopyId, Now.AddHours(10), includeEmbeds: false))
                 : ErrorResponse(HttpStatusCode.BadRequest, "P0001", "Reservation is not available for pickup");
         });
@@ -424,6 +430,56 @@ public sealed class SupabaseLoanReservationTests
         Assert.EndsWith("/rest/v1/rpc/pickup_reservation", path, StringComparison.Ordinal);
         Assert.Equal(ReservationStatus.Completed, completed.Status);
         Assert.Contains("72-hour pickup deadline", exception.Message);
+    }
+
+    [Theory]
+    [InlineData("cancelled", false)]
+    [InlineData("completed", false)]
+    [InlineData("expired", false)]
+    [InlineData("ready_for_pickup", true)]
+    public async Task CancelReservation_RejectsClosedOrLapsedReservationsWithoutCallingRpc(string status, bool lapsedDeadline)
+    {
+        var rpcCalls = 0;
+        using var httpClient = CreateHttpClient(request =>
+        {
+            if (request.Method == HttpMethod.Post)
+                rpcCalls++;
+            var deadline = status == "ready_for_pickup" ? Now.AddHours(lapsedDeadline ? -1 : 10) : (DateTimeOffset?)null;
+            var copy = status == "ready_for_pickup" ? CopyId : (Guid?)null;
+            return JsonResponse($"[{ReservationJson(ReservationId, status, copy, deadline)}]");
+        });
+        var service = new SupabaseReservationService(CreateDataClient(httpClient), Staff(), new FixedTime(Now));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CancelReservationAsync(ReservationId));
+
+        Assert.Equal("Only pending or ready-for-pickup reservations can be cancelled.", exception.Message);
+        Assert.Equal(0, rpcCalls);
+    }
+
+    [Theory]
+    [InlineData("pending", false)]
+    [InlineData("cancelled", false)]
+    [InlineData("expired", false)]
+    [InlineData("completed", false)]
+    [InlineData("ready_for_pickup", true)]
+    public async Task PickupReservation_RejectsReservationsThatAreNotReadyWithoutCallingRpc(string status, bool lapsedDeadline)
+    {
+        var rpcCalls = 0;
+        using var httpClient = CreateHttpClient(request =>
+        {
+            if (request.Method == HttpMethod.Post)
+                rpcCalls++;
+            if (request.RequestUri!.Query.Contains("select=id%2Cbook_id", StringComparison.Ordinal))
+                return Page("[]", "*/0");
+            var deadline = status == "ready_for_pickup" ? Now.AddHours(lapsedDeadline ? -1 : 10) : (DateTimeOffset?)null;
+            var copy = status == "ready_for_pickup" ? CopyId : (Guid?)null;
+            return JsonResponse($"[{ReservationJson(ReservationId, status, copy, deadline)}]");
+        });
+        var service = new SupabaseReservationService(CreateDataClient(httpClient), Staff(), new FixedTime(Now));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.PickupReservationAsync(ReservationId));
+        Assert.Equal(0, rpcCalls);
     }
 
     [Fact]

@@ -67,6 +67,16 @@ public sealed class StringEqualsMultiConverter : IMultiValueConverter
         => [Binding.DoNothing, Binding.DoNothing];
 }
 
+/// <summary>Visible only when every bound value is <c>true</c>; collapsed otherwise.</summary>
+public sealed class AllTrueToVisibilityConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        => values.Length > 0 && values.All(value => value is true) ? Visibility.Visible : Visibility.Collapsed;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
+        => targetTypes.Select(_ => Binding.DoNothing).ToArray();
+}
+
 public sealed class KpiAccentToBrushConverter : IValueConverter
 {
     public bool IsBackground { get; set; }

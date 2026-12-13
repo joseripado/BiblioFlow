@@ -15,6 +15,19 @@ public sealed class Reservation
 
     public string StatusLabel => Status.ToDisplayLabel();
 
+    /// <summary>
+    /// Pending reservations, and ready reservations whose pickup deadline has not passed, can be cancelled.
+    /// Completed, cancelled and expired reservations (including lapsed ready ones) cannot.
+    /// </summary>
+    public bool CanBeCancelled(DateTimeOffset now) =>
+        Status == ReservationStatus.Pending || IsReadyWithinDeadline(now);
+
+    /// <summary>Only ready reservations with an assigned copy and an unexpired pickup deadline can be picked up.</summary>
+    public bool CanBePickedUp(DateTimeOffset now) => IsReadyWithinDeadline(now) && CopyId.HasValue;
+
+    private bool IsReadyWithinDeadline(DateTimeOffset now) =>
+        Status == ReservationStatus.ReadyForPickup && PickupDeadline is { } deadline && deadline > now;
+
     public Reservation Clone() => new()
     {
         Id = Id,
@@ -59,6 +72,8 @@ public sealed class ReservationListItem(
     public DateTimeOffset? PickupDeadline => Reservation.PickupDeadline;
     public ReservationStatus Status => Reservation.Status;
     public string StatusLabel => Reservation.StatusLabel;
+    public bool CanCancel => Reservation.CanBeCancelled(DateTimeOffset.UtcNow);
+    public bool CanPickup => Reservation.CanBePickedUp(DateTimeOffset.UtcNow);
     public int? QueuePosition => queuePosition;
     public string QueuePositionDisplay => queuePosition is null ? "—" : $"#{queuePosition.Value}";
     public string RequestedAtFormatted => RequestedAt.ToString("MMM d, yyyy h:mm tt", EnglishCulture);

@@ -225,6 +225,13 @@ public sealed class SupabaseReservationService : IReservationService
         if (reservationId == Guid.Empty)
             throw new ArgumentException("Select a valid reservation.", nameof(reservationId));
 
+        // cancel_reservation still accepts a ready reservation whose pickup deadline has passed
+        // until the maintenance job expires it; the desktop treats that reservation as expired.
+        var current = await GetReservationByIdAsync(reservationId, cancellationToken)
+                      ?? throw new KeyNotFoundException("The selected reservation could not be found.");
+        if (!current.Reservation.CanBeCancelled(_timeProvider.GetUtcNow()))
+            throw new InvalidOperationException("Only pending or ready-for-pickup reservations can be cancelled.");
+
         var row = await InvokeReservationRpcAsync(
             "cancel_reservation",
             reservationId,
@@ -240,6 +247,14 @@ public sealed class SupabaseReservationService : IReservationService
         EnsureStaff();
         if (reservationId == Guid.Empty)
             throw new ArgumentException("Select a valid reservation.", nameof(reservationId));
+
+        var current = await GetReservationByIdAsync(reservationId, cancellationToken)
+                      ?? throw new KeyNotFoundException("The selected reservation could not be found.");
+        if (!current.Reservation.CanBePickedUp(_timeProvider.GetUtcNow()))
+        {
+            throw new InvalidOperationException(
+                $"This reservation is not ready for pickup or its {LoanPolicy.ReservationPickupHours}-hour pickup deadline has passed.");
+        }
 
         var row = await InvokeReservationRpcAsync(
             "pickup_reservation",

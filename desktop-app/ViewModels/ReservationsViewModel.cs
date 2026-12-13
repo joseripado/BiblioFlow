@@ -62,8 +62,7 @@ public sealed class ReservationsViewModel : ViewModelBase
             errorReporter: _errorReporter);
         CancelReservationCommand = new AsyncRelayCommand<ReservationListItem>(
             CancelReservationAsync,
-            reservation => reservation is not null &&
-                           reservation.Status is ReservationStatus.Pending or ReservationStatus.ReadyForPickup,
+            reservation => reservation is not null && reservation.CanCancel,
             _errorReporter);
         PickupReservationCommand = new AsyncRelayCommand<ReservationListItem>(
             PickupReservationAsync,
@@ -386,7 +385,7 @@ public sealed class ReservationsViewModel : ViewModelBase
     {
         if (reservation is null)
             return;
-        if (reservation.Status is not (ReservationStatus.Pending or ReservationStatus.ReadyForPickup))
+        if (!reservation.CanCancel)
         {
             ShowFeedback("Only pending or ready-for-pickup reservations can be cancelled.", true);
             return;
@@ -448,8 +447,7 @@ public sealed class ReservationsViewModel : ViewModelBase
     private bool CanPickup(ReservationListItem? reservation) =>
         reservation is not null &&
         CanProcessPickups &&
-        reservation.Status == ReservationStatus.ReadyForPickup &&
-        reservation.PickupDeadline > DateTimeOffset.Now;
+        reservation.CanPickup;
 
     private void ClearFilters()
     {

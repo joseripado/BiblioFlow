@@ -229,7 +229,7 @@ public sealed class MockReservationService(
         {
             var reservation = _reservations.FirstOrDefault(item => item.Id == reservationId)
                 ?? throw new KeyNotFoundException("The selected reservation could not be found.");
-            if (reservation.Status is not (ReservationStatus.Pending or ReservationStatus.ReadyForPickup))
+            if (!reservation.CanBeCancelled(timeProvider.GetUtcNow()))
                 throw new InvalidOperationException(
                     "Only pending or ready-for-pickup reservations can be cancelled.");
 

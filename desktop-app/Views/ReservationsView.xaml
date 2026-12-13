@@ -5,6 +5,7 @@
              Language="en-US">
     <UserControl.Resources>
         <controls:BoolToVisibilityConverter x:Key="BoolToVisConverter" />
+        <controls:AllTrueToVisibilityConverter x:Key="AllTrueToVisibilityConverter" />
     </UserControl.Resources>
     <Grid Margin="28,22,28,24">
         <Grid.RowDefinitions>
@@ -189,13 +190,22 @@
                                         <Button Style="{StaticResource RowActionButtonStyle}"
                                                 Content="{StaticResource CancelReservation}"
                                                 Command="{Binding DataContext.CancelReservationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}" />
+                                                CommandParameter="{Binding}"
+                                                Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisConverter}}" />
                                         <Button Style="{StaticResource RowActionButtonStyle}"
                                                 Content="{StaticResource PickupReservation}"
                                                 ToolTip="{StaticResource PickupReservationTooltip}"
                                                 Command="{Binding DataContext.PickupReservationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                CommandParameter="{Binding}"
-                                                Visibility="{Binding DataContext.CanProcessPickups, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource BoolToVisConverter}}" />
+                                                CommandParameter="{Binding}">
+                                            <Button.Visibility>
+                                                <!-- Shown only for unexpired ready reservations when the backend supports pickups. -->
+                                                <MultiBinding Converter="{StaticResource AllTrueToVisibilityConverter}">
+                                                    <Binding Path="CanPickup" />
+                                                    <Binding Path="DataContext.CanProcessPickups"
+                                                             RelativeSource="{RelativeSource AncestorType=UserControl}" />
+                                                </MultiBinding>
+                                            </Button.Visibility>
+                                        </Button>
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>

@@ -25,6 +25,8 @@ export default function WorkDetail() {
   const [reserving, setReserving] = useState(false)
   const [reserveMsg, setReserveMsg] = useState(null)
   const [reserveError, setReserveError] = useState(null)
+  // BR-10: a member cannot hold two active reservations for the same work.
+  const [myReservation, setMyReservation] = useState(null)
 
   const isStaff = profile?.role === 'librarian' || profile?.role === 'admin'
   const isMember = profile?.role === 'member'
@@ -73,13 +75,31 @@ export default function WorkDetail() {
       .then(({ data }) => setCopies(data ?? []))
   }, [id, isStaff])
 
+  useEffect(() => {
+    if (!isMember || !session) {
+      setMyReservation(null)
+      return
+    }
+    supabase
+      .from('reservations')
+      .select('id, status, pickup_deadline')
+      .eq('user_id', session.user.id)
+      .eq('book_id', id)
+      .in('status', ['pending', 'ready_for_pickup'])
+      .maybeSingle()
+      .then(({ data }) => setMyReservation(data ?? null))
+  }, [id, isMember, session])
+
   async function handleReserve() {
     setReserving(true)
     setReserveError(null)
     setReserveMsg(null)
     const { error } = await supabase.rpc('create_reservation', { p_book_id: id })
     if (error) setReserveError(error.message)
-    else setReserveMsg('Reservation created. You will be notified when a copy is ready.')
+    else {
+      setReserveMsg('Reservation created. You can follow it in My account.')
+      setMyReservation({ status: 'pending' })
+    }
     setReserving(false)
   }
 
@@ -162,6 +182,13 @@ export default function WorkDetail() {
         ) : isMember && profile.status !== 'active' ? (
           <p className="error">
             Your account is {profile.status}: you cannot make new reservations.
+          </p>
+        ) : myReservation ? (
+          <p className="ok">
+            {myReservation.status === 'ready_for_pickup'
+              ? 'Your reservation is ready: pick it up at the library desk.'
+              : 'You are already in the queue for this work.'}{' '}
+            <Link to="/account">View in My account</Link>
           </p>
         ) : (
           <>

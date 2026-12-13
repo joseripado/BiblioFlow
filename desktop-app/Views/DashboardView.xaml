@@ -35,6 +35,12 @@
                     <TextBlock Text="{Binding LastUpdatedLabel}"
                                Style="{StaticResource CaptionTextStyle}"
                                Margin="0,3,0,0" />
+                    <TextBlock Text="{Binding StatusMessage}"
+                               Style="{StaticResource CaptionTextStyle}"
+                               Foreground="{StaticResource DangerBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0"
+                               Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVisConverter}}" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -408,6 +414,10 @@
                                        Style="{StaticResource SectionHeadingStyle}"
                                        Margin="0,0,0,12" />
 
+                            <TextBlock Text="{Binding RecentActivityMessage}"
+                                       Style="{StaticResource CaptionTextStyle}"
+                                       TextWrapping="Wrap"
+                                       Visibility="{Binding HasRecentActivityMessage, Converter={StaticResource BoolToVisConverter}}" />
                             <ItemsControl ItemsSource="{Binding RecentActivities}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>

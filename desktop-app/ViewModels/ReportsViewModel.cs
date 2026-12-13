@@ -325,6 +325,11 @@ public sealed class ReportsViewModel : ViewModelBase
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
         }
+        catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+        {
+            // Expected, user-actionable conditions such as an oversized report or missing permissions.
+            ShowFeedback(ex.Message, true);
+        }
         catch (Exception ex)
         {
             ShowFeedback("Could not load the report. Please try again.", true);

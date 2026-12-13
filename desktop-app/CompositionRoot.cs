@@ -55,8 +55,6 @@ public static class CompositionRoot
         services.AddSingleton<IUserFacingErrorReporter, UserFacingErrorReporter>();
         services.AddSingleton<INavigationViewModelFactory, NavigationViewModelFactory>();
 
-        services.AddSingleton<DashboardViewModel>();
-        services.AddSingleton<ReportsViewModel>();
         services.AddTransient<LoginViewModel>();
         services.AddTransient<LoanDetailsViewModel>();
         services.AddTransient<ReservationDetailsViewModel>();
@@ -81,13 +79,21 @@ public static class CompositionRoot
             services.AddSingleton<SupabaseDataRestClient>();
             services.AddSingleton<SupabaseBookService>();
             services.AddSingleton<SupabaseCopyService>();
-            // Members, Settings, Loans, Reservations and Sanctions use Supabase. The shared
-            // IMemberService, ILoanService, IReservationService and ISanctionService registrations
-            // stay mock so that Dashboard and Reports keep working on consistent mock data.
+            // Every screen uses its Supabase service. The shared mock registrations of the
+            // service interfaces remain only so mock-mode services can still be resolved.
             services.AddSingleton<SupabaseMemberService>();
             services.AddSingleton<SupabaseLoanService>();
             services.AddSingleton<SupabaseReservationService>();
             services.AddSingleton<SupabaseSanctionService>();
+            services.AddSingleton<SupabaseDashboardService>();
+            services.AddSingleton<SupabaseReportService>();
+            services.AddSingleton<DashboardViewModel>(provider => new DashboardViewModel(
+                provider.GetRequiredService<SupabaseDashboardService>(),
+                provider.GetRequiredService<IUserFacingErrorReporter>()));
+            services.AddSingleton<ReportsViewModel>(provider => new ReportsViewModel(
+                provider.GetRequiredService<SupabaseReportService>(),
+                provider.GetRequiredService<ISearchStateService>(),
+                provider.GetRequiredService<IUserFacingErrorReporter>()));
             services.AddSingleton<SanctionsViewModel>(provider => new SanctionsViewModel(
                 provider.GetRequiredService<SupabaseSanctionService>(),
                 provider.GetRequiredService<ISanctionDialogService>(),
@@ -147,6 +153,8 @@ public static class CompositionRoot
             services.AddSingleton<ReservationsViewModel>();
             services.AddTransient<ReservationEditorViewModel>();
             services.AddSingleton<SanctionsViewModel>();
+            services.AddSingleton<DashboardViewModel>();
+            services.AddSingleton<ReportsViewModel>();
             services.AddSingleton<SettingsViewModel>();
         }
 

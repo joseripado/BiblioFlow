@@ -18,6 +18,8 @@ public sealed class DashboardViewModel : ViewModelBase
     private string _selectedStatusFilter = "All";
     private string _lastUpdatedLabel = "Updating...";
     private string _loanFilterSummary = string.Empty;
+    private string? _recentActivityMessage;
+    private string? _statusMessage;
 
     public DashboardViewModel(
         IDashboardService dashboardService,
@@ -75,6 +77,32 @@ public sealed class DashboardViewModel : ViewModelBase
 
     public bool HasFilteredLoans => FilteredRecentLoans.Count > 0;
 
+    /// <summary>Shown in the Recent Activity panel when the data source does not record activity.</summary>
+    public string? RecentActivityMessage
+    {
+        get => _recentActivityMessage;
+        private set
+        {
+            if (SetProperty(ref _recentActivityMessage, value))
+                OnPropertyChanged(nameof(HasRecentActivityMessage));
+        }
+    }
+
+    public bool HasRecentActivityMessage => !string.IsNullOrWhiteSpace(RecentActivityMessage);
+
+    /// <summary>Shown under the header when the dashboard cannot be loaded for the current user.</summary>
+    public string? StatusMessage
+    {
+        get => _statusMessage;
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+                OnPropertyChanged(nameof(HasStatusMessage));
+        }
+    }
+
+    public bool HasStatusMessage => !string.IsNullOrWhiteSpace(StatusMessage);
+
     public async Task LoadAsync()
     {
         if (IsLoading) return;
@@ -102,7 +130,16 @@ public sealed class DashboardViewModel : ViewModelBase
                 RecentActivities.Add(activity);
             }
 
+            RecentActivityMessage = data.RecentActivities.Count == 0
+                ? data.RecentActivityUnavailableMessage
+                : null;
+            StatusMessage = null;
             LastUpdatedLabel = $"Last updated: {data.LastUpdatedAt:HH:mm:ss}";
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            StatusMessage = ex.Message;
+            LastUpdatedLabel = "Not available";
         }
         finally
         {
@@ -136,7 +173,9 @@ public sealed class DashboardViewModel : ViewModelBase
             Title = "Total Books",
             Value = summary.TotalBooks.ToString("N0", culture),
             Subtitle = "Unique titles in the catalog",
-            TrendText = "+18 this month",
+            TrendText = summary.BooksAddedThisMonth is { } added
+                ? $"+{added.ToString("N0", culture)} this month"
+                : "Monthly additions unavailable",
             IconKey = "IconCatalog",
             Accent = KpiAccent.Primary,
             TargetSection = NavigationSection.Catalog
@@ -147,7 +186,9 @@ public sealed class DashboardViewModel : ViewModelBase
             Title = "Total Copies",
             Value = summary.TotalCopies.ToString("N0", culture),
             Subtitle = "Physical copies inventoried",
-            TrendText = "14 in repair",
+            TrendText = summary.UnderRepairCopies is { } underRepair
+                ? $"{underRepair.ToString("N0", culture)} in repair"
+                : "Repair count unavailable",
             IconKey = "IconCopies",
             Accent = KpiAccent.Info,
             TargetSection = NavigationSection.Copies
@@ -169,7 +210,9 @@ public sealed class DashboardViewModel : ViewModelBase
             Title = "Active Loans",
             Value = summary.ActiveLoans.ToString("N0", culture),
             Subtitle = "Currently in circulation",
-            TrendText = "15 due today",
+            TrendText = summary.LoansDueToday is { } dueToday
+                ? $"{dueToday.ToString("N0", culture)} due today"
+                : "Due-today count unavailable",
             IconKey = "IconLoans",
             Accent = KpiAccent.Neutral,
             TargetSection = NavigationSection.Loans
@@ -180,7 +223,7 @@ public sealed class DashboardViewModel : ViewModelBase
             Title = "Overdue Loans",
             Value = summary.OverdueLoans.ToString("N0", culture),
             Subtitle = "Awaiting return",
-            TrendText = "Action required",
+            TrendText = summary.OverdueLoans > 0 ? "Action required" : "No action required",
             IconKey = "IconOverdue",
             Accent = KpiAccent.Danger,
             TargetSection = NavigationSection.Loans

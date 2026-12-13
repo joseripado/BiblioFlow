@@ -54,7 +54,10 @@ public sealed class MockDashboardService : IDashboardService
             OverdueLoans = 23,
             PendingReservations = activeReservations.Length,
             ReadyReservations = activeReservations.Count(
-                item => item.Status == ReservationStatus.ReadyForPickup)
+                item => item.Status == ReservationStatus.ReadyForPickup),
+            BooksAddedThisMonth = 18,
+            UnderRepairCopies = 14,
+            LoansDueToday = 15
         };
 
         var recentLoans = new List<RecentLoanItem>

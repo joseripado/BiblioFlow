@@ -48,9 +48,7 @@ import com.biblioflow.mobile.ui.components.MemberBottomBar
 import com.biblioflow.mobile.ui.components.MemberTab
 import com.biblioflow.mobile.ui.components.RetryMessage
 import com.biblioflow.mobile.ui.components.userFacingError
-import com.biblioflow.mobile.ui.navigation.CatalogRoute
-import com.biblioflow.mobile.ui.navigation.HomeRoute
-import com.biblioflow.mobile.ui.navigation.LoansRoute
+import com.biblioflow.mobile.ui.navigation.navigateToMemberTab
 import com.biblioflow.mobile.ui.theme.AppSpacing
 import com.biblioflow.mobile.ui.theme.ThemeMode
 
@@ -89,14 +87,7 @@ fun ProfileScreen(
             )
         },
         bottomBar = {
-            MemberBottomBar(MemberTab.PROFILE) { tab ->
-                when (tab) {
-                    MemberTab.HOME -> navController.navigate(HomeRoute)
-                    MemberTab.EXPLORE -> navController.navigate(CatalogRoute)
-                    MemberTab.LIBRARY -> navController.navigate(LoansRoute)
-                    MemberTab.PROFILE -> Unit
-                }
-            }
+            MemberBottomBar(MemberTab.PROFILE) { navController.navigateToMemberTab(it) }
         }
     ) { padding ->
         when (val state = loansState) {

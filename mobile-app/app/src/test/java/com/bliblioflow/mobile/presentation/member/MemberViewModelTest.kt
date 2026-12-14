@@ -6,6 +6,7 @@ import com.biblioflow.mobile.domain.model.Dashboard
 import com.biblioflow.mobile.domain.model.Loan
 import com.biblioflow.mobile.domain.model.Profile
 import com.biblioflow.mobile.domain.model.Reservation
+import com.biblioflow.mobile.domain.model.ReservationStatus
 import com.biblioflow.mobile.domain.model.Sanction
 import com.biblioflow.mobile.domain.repository.LibraryRepository
 import com.biblioflow.mobile.domain.result.OperationResult
@@ -210,6 +211,226 @@ class MemberViewModelTest {
         }
 
     @Test
+    fun cancellingReadyReservationRefreshesMemberDataAndCatalogue() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val reservation = Reservation(
+                id = "reservation-ready",
+                bookId = "book-1",
+                requestedAt = "2026-12-01T10:00:00Z",
+                pickupDeadline = "2026-12-04T10:00:00Z",
+                status = ReservationStatus.READY_FOR_PICKUP,
+                bookTitle = "The Library"
+            )
+            val updatedBook = Book(
+                id = "book-1",
+                title = "The Library",
+                authors = "A. Writer",
+                isbn = "9780000000001",
+                language = "en",
+                availableCopies = 1
+            )
+            val repository = FakeLibraryRepository().apply {
+                reservations += reservation
+                catalogResult = OperationResult.Success(listOf(updatedBook))
+            }
+            val viewModel = MemberViewModel(repository)
+            val event = async { viewModel.events.first() }
+
+            viewModel.cancelReservation(reservation)
+            advanceUntilIdle()
+
+            assertEquals(
+                "Reservation cancelled successfully.",
+                event.await()
+            )
+            assertEquals(1, repository.cancelReservationCalls)
+            assertEquals(1, repository.catalogFetchCalls)
+            assertEquals(1, repository.dashboardFetchCalls)
+            assertEquals(1, repository.reservationsFetchCalls)
+            assertEquals(UiState.Success(listOf(updatedBook)), viewModel.catalogState.value)
+            val memberData = (viewModel.loansState.value as UiState.Success).value
+            assertTrue(memberData.reservations.isEmpty())
+        }
+
+    @Test
+    fun confirmedCancellationUpdatesVisibleReservationBeforeRefreshFinishes() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val reservation = Reservation(
+                id = "reservation-ready",
+                bookId = "book-1",
+                requestedAt = "2026-12-01T10:00:00Z",
+                status = ReservationStatus.READY_FOR_PICKUP,
+                bookTitle = "The Library"
+            )
+            val repository = FakeLibraryRepository().apply {
+                reservations += reservation
+            }
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.loadMemberData()
+            advanceUntilIdle()
+            repository.profileGate = CompletableDeferred()
+
+            viewModel.cancelReservation(reservation)
+            runCurrent()
+
+            val current = (viewModel.loansState.value as UiState.Success).value
+            assertEquals(1, current.reservations.size)
+            assertEquals(
+                ReservationStatus.CANCELLED,
+                current.reservations.single().status
+            )
+            assertTrue(viewModel.reservationStatuses.value.isEmpty())
+            assertTrue(viewModel.isMemberDataRefreshing.value)
+
+            repository.profileGate?.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(
+                (viewModel.loansState.value as UiState.Success).value.reservations.isEmpty()
+            )
+        }
+
+    @Test
+    fun successfulReservationRefreshesCatalogAndMemberData() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val book = Book(
+                id = "book-1",
+                title = "The Library",
+                authors = "A. Writer",
+                isbn = "9780000000001",
+                language = "en",
+                availableCopies = 0
+            )
+            val reservation = Reservation(
+                id = "reservation-1",
+                bookId = book.id,
+                requestedAt = "2026-12-01T10:00:00Z",
+                status = ReservationStatus.READY_FOR_PICKUP,
+                bookTitle = book.title
+            )
+            val repository = FakeLibraryRepository().apply {
+                reserveResult = OperationResult.Success(reservation)
+                catalogResult = OperationResult.Success(listOf(book))
+            }
+            val viewModel = MemberViewModel(repository)
+            val event = async { viewModel.events.first() }
+
+            viewModel.reserve(book)
+            advanceUntilIdle()
+
+            assertEquals("Your reservation is active.", event.await())
+            assertEquals(
+                mapOf(book.id to ReservationStatus.READY_FOR_PICKUP),
+                viewModel.reservationStatuses.value
+            )
+            assertEquals(1, repository.catalogFetchCalls)
+            assertEquals(1, repository.dashboardFetchCalls)
+            assertEquals(1, repository.reservationsFetchCalls)
+            assertEquals(UiState.Success(listOf(book)), viewModel.catalogState.value)
+            assertEquals(
+                listOf(reservation),
+                (viewModel.loansState.value as UiState.Success).value.reservations
+            )
+            assertTrue(viewModel.reservationInProgress.value.isEmpty())
+        }
+
+    @Test
+    fun failedReservationReportsFailureAndRefreshesAuthoritativeState() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val book = Book(
+                id = "book-1",
+                title = "The Library",
+                authors = "A. Writer",
+                isbn = "9780000000001",
+                language = "en"
+            )
+            val repository = FakeLibraryRepository().apply {
+                reserveResult = OperationResult.Failure(
+                    "Reserve book failed: There is already an active reservation for this book"
+                )
+                reservations += Reservation(
+                    id = "reservation-existing",
+                    bookId = book.id,
+                    requestedAt = "2026-12-01T10:00:00Z",
+                    status = ReservationStatus.PENDING,
+                    bookTitle = book.title
+                )
+            }
+            val viewModel = MemberViewModel(repository)
+            val event = async { viewModel.events.first() }
+
+            viewModel.reserve(book)
+            advanceUntilIdle()
+
+            assertEquals(
+                "Reserve book failed: There is already an active reservation for this book",
+                event.await()
+            )
+            assertEquals(
+                mapOf(book.id to ReservationStatus.PENDING),
+                viewModel.reservationStatuses.value
+            )
+            assertEquals(1, repository.catalogFetchCalls)
+            assertEquals(1, repository.dashboardFetchCalls)
+            assertEquals(1, repository.reservationsFetchCalls)
+            assertTrue(viewModel.reservationInProgress.value.isEmpty())
+        }
+
+    @Test
+    fun duplicateCancellationTapsStartOnlyOneRepositoryRequest() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val reservation = Reservation(
+                id = "reservation-1",
+                bookId = "book-1",
+                requestedAt = "2026-12-01T10:00:00Z",
+                status = ReservationStatus.PENDING,
+                bookTitle = "The Library"
+            )
+            val repository = FakeLibraryRepository().apply {
+                reservations += reservation
+                cancelGate = CompletableDeferred()
+            }
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.cancelReservation(reservation)
+            viewModel.cancelReservation(reservation)
+            runCurrent()
+
+            assertEquals(1, repository.cancelReservationCalls)
+            repository.cancelGate?.complete(Unit)
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun failedCancellationDoesNotShowSuccessOrRefreshMemberData() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val reservation = Reservation(
+                id = "reservation-1",
+                bookId = "book-1",
+                requestedAt = "2026-12-01T10:00:00Z",
+                status = ReservationStatus.PENDING,
+                bookTitle = "The Library"
+            )
+            val repository = FakeLibraryRepository().apply {
+                cancelReservationResult =
+                    OperationResult.Failure("Cancel reservation failed: Reservation not found")
+            }
+            val viewModel = MemberViewModel(repository)
+            val event = async { viewModel.events.first() }
+
+            viewModel.cancelReservation(reservation)
+            advanceUntilIdle()
+
+            assertEquals(
+                "Cancel reservation failed: Reservation not found",
+                event.await()
+            )
+            assertEquals(1, repository.catalogFetchCalls)
+            assertEquals(1, repository.dashboardFetchCalls)
+            assertEquals(1, repository.reservationsFetchCalls)
+        }
+
+    @Test
     fun reservationAuthorizationFailureIsReportedWithoutOptimisticSuccess() =
         runTest(mainDispatcherRule.dispatcher) {
             val repository = FakeLibraryRepository().apply {
@@ -231,7 +452,7 @@ class MemberViewModelTest {
             advanceUntilIdle()
 
             assertEquals("Reservation not permitted", event.await())
-            assertTrue(viewModel.reservedBookIds.value.isEmpty())
+            assertTrue(viewModel.reservationStatuses.value.isEmpty())
         }
 
     @Test
@@ -263,6 +484,7 @@ class MemberViewModelTest {
 private class FakeLibraryRepository : LibraryRepository {
     var profileGate: CompletableDeferred<Unit>? = null
     var profileValue = Profile("member-1", "Reader", "reader@example.test", "member", "active")
+    val reservations = mutableListOf<Reservation>()
     var requestedBookId: String? = null
     var bookResult: OperationResult<Book?> = OperationResult.Success(null)
     var catalogResult: OperationResult<List<Book>> = OperationResult.Success(emptyList())
@@ -272,6 +494,12 @@ private class FakeLibraryRepository : LibraryRepository {
         OperationResult.Failure("not configured")
     var profileUpdateResult: OperationResult<Profile> =
         OperationResult.Failure("not configured")
+    var cancelReservationResult: OperationResult<Unit> = OperationResult.Success(Unit)
+    var catalogFetchCalls = 0
+    var dashboardFetchCalls = 0
+    var reservationsFetchCalls = 0
+    var cancelReservationCalls = 0
+    var cancelGate: CompletableDeferred<Unit>? = null
     var reserveGate: CompletableDeferred<Unit>? = null
     var reserveCalls = 0
 
@@ -293,21 +521,28 @@ private class FakeLibraryRepository : LibraryRepository {
         categoryId: String?,
         page: Int,
         pageSize: Int
-    ): OperationResult<List<Book>> = catalogRequest(search, page)
+    ): OperationResult<List<Book>> {
+        catalogFetchCalls++
+        return catalogRequest(search, page)
+    }
 
     override suspend fun fetchBook(bookId: String): OperationResult<Book?> {
         requestedBookId = bookId
         return bookResult
     }
 
-    override suspend fun fetchDashboard(): OperationResult<Dashboard> =
-        OperationResult.Success(Dashboard(0, 0, 0, 0, 0))
+    override suspend fun fetchDashboard(): OperationResult<Dashboard> {
+        dashboardFetchCalls++
+        return OperationResult.Success(Dashboard(0, 0, 0, 0, 0))
+    }
 
     override suspend fun fetchLoans(): OperationResult<List<Loan>> =
         OperationResult.Success(emptyList())
 
-    override suspend fun fetchReservations(): OperationResult<List<Reservation>> =
-        OperationResult.Success(emptyList())
+    override suspend fun fetchReservations(): OperationResult<List<Reservation>> {
+        reservationsFetchCalls++
+        return OperationResult.Success(reservations.toList())
+    }
 
     override suspend fun fetchActiveSanctions(): OperationResult<List<Sanction>> =
         OperationResult.Success(emptyList())
@@ -315,11 +550,22 @@ private class FakeLibraryRepository : LibraryRepository {
     override suspend fun reserve(book: Book): OperationResult<Reservation> {
         reserveCalls++
         reserveGate?.await()
-        return reserveResult
+        return reserveResult.also { result ->
+            if (result is OperationResult.Success) {
+                reservations.removeAll { it.id == result.value.id }
+                reservations += result.value
+            }
+        }
     }
 
-    override suspend fun cancelReservation(reservation: Reservation): OperationResult<Unit> =
-        OperationResult.Success(Unit)
+    override suspend fun cancelReservation(reservation: Reservation): OperationResult<Unit> {
+        cancelReservationCalls++
+        cancelGate?.await()
+        if (cancelReservationResult is OperationResult.Success) {
+            reservations.removeAll { it.id == reservation.id }
+        }
+        return cancelReservationResult
+    }
 
     override suspend fun renewLoan(loan: Loan): OperationResult<Unit> =
         OperationResult.Success(Unit)

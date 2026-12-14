@@ -11,8 +11,10 @@ import com.biblioflow.mobile.domain.model.Book
 import com.biblioflow.mobile.domain.model.Category
 import com.biblioflow.mobile.domain.model.Dashboard
 import com.biblioflow.mobile.domain.model.Loan
+import com.biblioflow.mobile.domain.model.LoanStatus
 import com.biblioflow.mobile.domain.model.Profile
 import com.biblioflow.mobile.domain.model.Reservation
+import com.biblioflow.mobile.domain.model.ReservationStatus
 import com.biblioflow.mobile.domain.model.Sanction
 import com.biblioflow.mobile.domain.model.SanctionStatus
 import com.biblioflow.mobile.domain.repository.LibraryRepository as LibraryRepositoryContract
@@ -28,11 +30,13 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.IOException
 
 class SupabaseLibraryRepository(
     private val client: SupabaseClient,
@@ -235,34 +239,95 @@ class SupabaseLibraryRepository(
     override suspend fun reserve(book: Book): OperationResult<Reservation> =
         capture("Reserve book") {
             requireUserId()
-            check(book.availableCopies == 0L) {
-                "This book currently has available copies. Refresh the catalog before reserving."
+            try {
+                val reservation = client.postgrest.rpc(
+                    function = "create_reservation",
+                    parameters = buildJsonObject { put("p_book_id", book.id) }
+                ).decodeSingle<ReservationDto>().toDomain()
+                check(reservation.bookId == book.id) {
+                    "The server returned a reservation for a different book."
+                }
+                check(reservation.status in setOf(
+                    ReservationStatus.PENDING,
+                    ReservationStatus.READY_FOR_PICKUP
+                )) {
+                    "The server did not confirm an active reservation."
+                }
+                reservation.copy(bookTitle = book.title)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (error.isAmbiguousReservationFailure()) {
+                    findActiveReservation(book.id)?.let {
+                        return@capture it.copy(bookTitle = book.title)
+                    }
+                }
+                throw error
             }
-            val reservation = client.postgrest.rpc(
-                function = "create_reservation",
-                parameters = buildJsonObject { put("p_book_id", book.id) }
-            ).decodeSingle<ReservationDto>().toDomain()
-            reservation.copy(bookTitle = book.title)
         }
 
     override suspend fun cancelReservation(reservation: Reservation): OperationResult<Unit> =
         capture("Cancel reservation") {
             requireUserId()
-            val updated = client.postgrest.rpc(
-                function = "cancel_reservation",
-                parameters = buildJsonObject { put("p_reservation_id", reservation.id) }
-            ).decodeSingle<ReservationDto>()
-            check(updated.id == reservation.id) { "The server returned a different reservation." }
+            try {
+                val updated = client.postgrest.rpc(
+                    function = "cancel_reservation",
+                    parameters = buildJsonObject { put("p_reservation_id", reservation.id) }
+                ).decodeSingle<ReservationDto>()
+                check(updated.id == reservation.id) {
+                    "The server returned a different reservation."
+                }
+                check(updated.status == ReservationStatus.CANCELLED) {
+                    "The server did not confirm reservation cancellation."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                val alreadyCancelled = error.message?.contains(
+                    "only pending or ready reservations can be cancelled",
+                    ignoreCase = true
+                ) ?: false
+                if (error.isAmbiguousReservationFailure() || alreadyCancelled) {
+                    val reservationState = findReservation(reservation.id)
+                    if (reservationState?.status == ReservationStatus.CANCELLED) {
+                        return@capture Unit
+                    }
+                }
+                throw error
+            }
         }
 
     override suspend fun renewLoan(loan: Loan): OperationResult<Unit> =
         capture("Renew loan") {
             requireUserId()
-            val updated = client.postgrest.rpc(
-                function = "renew_loan",
-                parameters = buildJsonObject { put("p_loan_id", loan.id) }
-            ).decodeSingle<LoanDto>()
-            check(updated.id == loan.id) { "The server returned a different loan." }
+            try {
+                val updated = client.postgrest.rpc(
+                    function = "renew_loan",
+                    parameters = buildJsonObject { put("p_loan_id", loan.id) }
+                ).decodeSingle<LoanDto>().toDomain()
+                check(updated.id == loan.id) { "The server returned a different loan." }
+                check(
+                    updated.status == LoanStatus.ACTIVE &&
+                        updated.renewalsCount > loan.renewalsCount &&
+                        updated.dueDate != loan.dueDate
+                ) {
+                    "The server did not confirm the loan renewal."
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (error.isAmbiguousReservationFailure()) {
+                    val renewedLoan = (fetchLoans() as? OperationResult.Success)
+                        ?.value
+                        ?.firstOrNull {
+                            it.id == loan.id &&
+                                it.status == LoanStatus.ACTIVE &&
+                                it.renewalsCount > loan.renewalsCount
+                        }
+                    if (renewedLoan != null) return@capture Unit
+                }
+                throw error
+            }
         }
 
     private suspend fun fetchAvailabilityWithProductionRpc(
@@ -298,6 +363,20 @@ class SupabaseLibraryRepository(
         currentUserId()
             ?: error("Your session has expired. Sign in again to continue.")
 
+    private suspend fun findActiveReservation(bookId: String): Reservation? =
+        (fetchReservations() as? OperationResult.Success)
+            ?.value
+            ?.firstOrNull {
+                it.bookId == bookId &&
+                    (it.status == ReservationStatus.PENDING ||
+                        it.status == ReservationStatus.READY_FOR_PICKUP)
+            }
+
+    private suspend fun findReservation(reservationId: String): Reservation? =
+        (fetchReservations() as? OperationResult.Success)
+            ?.value
+            ?.firstOrNull { it.id == reservationId }
+
     private suspend fun <T> capture(
         action: String,
         block: suspend () -> T
@@ -316,3 +395,10 @@ class SupabaseLibraryRepository(
     }
 
 }
+
+private fun Throwable.isAmbiguousReservationFailure(): Boolean =
+    generateSequence(this) { it.cause }.any { cause ->
+        cause is IOException ||
+            cause is SerializationException ||
+            cause.javaClass.simpleName.contains("timeout", ignoreCase = true)
+    }

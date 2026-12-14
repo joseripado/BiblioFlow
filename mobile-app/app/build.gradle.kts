@@ -19,7 +19,7 @@ val supabaseUrl =
 val supabasePublishableKey =
     localProperties.getProperty("SUPABASE_PUBLISHABLE_KEY") ?: ""
 val usePendingMemberReadRpcs = localProperties
-    .getProperty("BIBLIOFLOW_USE_PENDING_READ_RPCS", "false")
+    .getProperty("BIBLIOFLOW_USE_PENDING_READ_RPCS", "true")
     .toBooleanStrictOrNull()
     ?: error("BIBLIOFLOW_USE_PENDING_READ_RPCS must be true or false.")
 
@@ -111,6 +111,7 @@ configurations.configureEach {
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")

@@ -1,6 +1,7 @@
 package com.biblioflow.mobile.domain.repository
 
 import com.biblioflow.mobile.domain.model.Book
+import com.biblioflow.mobile.domain.model.AuthSessionState
 import com.biblioflow.mobile.domain.model.Category
 import com.biblioflow.mobile.domain.model.Dashboard
 import com.biblioflow.mobile.domain.model.Loan
@@ -12,7 +13,7 @@ import com.biblioflow.mobile.domain.result.OperationResult
 import kotlinx.coroutines.flow.Flow
 
 interface AuthRepository {
-    val sessionUser: Flow<User?>
+    val sessionState: Flow<AuthSessionState>
     suspend fun signIn(email: String, password: String): OperationResult<User>
     suspend fun signUp(fullName: String, email: String, password: String): OperationResult<Unit>
     suspend fun requestPasswordReset(email: String): OperationResult<Unit>

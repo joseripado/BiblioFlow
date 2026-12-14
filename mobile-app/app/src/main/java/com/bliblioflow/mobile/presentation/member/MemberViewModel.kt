@@ -79,8 +79,8 @@ class MemberViewModel(
     private val _profileUpdateState = MutableStateFlow<UiState<Profile>>(UiState.Empty)
     val profileUpdateState = _profileUpdateState.asStateFlow()
 
-    private val _reservedBookIds = MutableStateFlow<Set<String>>(emptySet())
-    val reservedBookIds = _reservedBookIds.asStateFlow()
+    private val _reservationStatuses = MutableStateFlow<Map<String, ReservationStatus>>(emptyMap())
+    val reservationStatuses = _reservationStatuses.asStateFlow()
 
     private val _reservationInProgress = MutableStateFlow<Set<String>>(emptySet())
     val reservationInProgress = _reservationInProgress.asStateFlow()
@@ -144,7 +144,6 @@ class MemberViewModel(
                 }
                 is OperationResult.Failure -> {
                     _categoriesState.value = UiState.Error(result.message)
-                    _events.emit(result.message)
                 }
             }
         }
@@ -204,7 +203,6 @@ class MemberViewModel(
         if (normalizedName.isEmpty()) {
             val message = "Full name cannot be blank."
             _profileUpdateState.value = UiState.Error(message)
-            viewModelScope.launch { _events.emit(message) }
             return
         }
 
@@ -224,7 +222,6 @@ class MemberViewModel(
                 }
                 is OperationResult.Failure -> {
                     _profileUpdateState.value = UiState.Error(result.message)
-                    _events.emit(result.message)
                 }
             }
         }
@@ -246,20 +243,14 @@ class MemberViewModel(
         _loansState.value = UiState.Empty
         _bookDetailsState.value = UiState.Empty
         _profileUpdateState.value = UiState.Empty
-        _reservedBookIds.value = emptySet()
+        _reservationStatuses.value = emptyMap()
         _reservationInProgress.value = emptySet()
         _reservationActionsInProgress.value = emptySet()
         _loanRenewalsInProgress.value = emptySet()
     }
 
     fun reserve(book: Book) {
-        if (book.id in _reservedBookIds.value || book.id in _reservationInProgress.value) return
-        if (book.availableCopies > 0) {
-            viewModelScope.launch {
-                _events.emit("Copies are available. Refresh the catalog before reserving this title.")
-            }
-            return
-        }
+        if (book.id in _reservationStatuses.value || book.id in _reservationInProgress.value) return
 
         val generation = memberGeneration
         _reservationInProgress.value = _reservationInProgress.value + book.id
@@ -268,13 +259,17 @@ class MemberViewModel(
                 when (val result = libraryRepository.reserve(book)) {
                     is OperationResult.Success -> {
                         if (generation == memberGeneration) {
-                            _reservedBookIds.value = _reservedBookIds.value + book.id
-                            _events.emit("Reservation placed for ${book.title}.")
-                            loadMemberData()
+                            _reservationStatuses.value =
+                                _reservationStatuses.value + (book.id to result.value.status)
+                            _events.emit("Your reservation is active.")
+                            refreshReservationViews(book.id)
                         }
                     }
                     is OperationResult.Failure -> {
-                        if (generation == memberGeneration) _events.emit(result.message)
+                        if (generation == memberGeneration) {
+                            _events.emit(result.message)
+                            refreshReservationViews(book.id)
+                        }
                     }
                 }
             } finally {
@@ -295,12 +290,18 @@ class MemberViewModel(
                 when (val result = libraryRepository.cancelReservation(reservation)) {
                     is OperationResult.Success -> {
                         if (generation == memberGeneration) {
-                            _events.emit("Reservation cancelled.")
-                            loadMemberData()
+                            _reservationStatuses.value =
+                                _reservationStatuses.value - reservation.bookId
+                            updateConfirmedCancellation(reservation)
+                            _events.emit("Reservation cancelled successfully.")
+                            refreshReservationViews(reservation.bookId)
                         }
                     }
                     is OperationResult.Failure -> {
-                        if (generation == memberGeneration) _events.emit(result.message)
+                        if (generation == memberGeneration) {
+                            _events.emit(result.message)
+                            refreshReservationViews(reservation.bookId)
+                        }
                     }
                 }
             } finally {
@@ -310,6 +311,27 @@ class MemberViewModel(
                 }
             }
         }
+    }
+
+    private fun refreshReservationViews(bookId: String) {
+        loadCatalog(reset = true, keepPrevious = true)
+        loadMemberData()
+        val displayedBook = (_bookDetailsState.value as? UiState.Success)?.value
+        if (displayedBook?.id == bookId) loadBookDetails(bookId)
+    }
+
+    private fun updateConfirmedCancellation(reservation: Reservation) {
+        val current = _loansState.value as? UiState.Success ?: return
+        val updatedReservations = current.value.reservations.map {
+            if (it.id == reservation.id) {
+                it.copy(status = ReservationStatus.CANCELLED)
+            } else {
+                it
+            }
+        }
+        _loansState.value = UiState.Success(
+            current.value.copy(reservations = updatedReservations)
+        )
     }
 
     fun renewLoan(loan: Loan) {
@@ -326,7 +348,10 @@ class MemberViewModel(
                         }
                     }
                     is OperationResult.Failure -> {
-                        if (generation == memberGeneration) _events.emit(result.message)
+                        if (generation == memberGeneration) {
+                            _events.emit(result.message)
+                            loadMemberData()
+                        }
                     }
                 }
             } finally {
@@ -385,7 +410,6 @@ class MemberViewModel(
                     is OperationResult.Failure -> {
                         if (generation == catalogGeneration) {
                             _catalogState.value = UiState.Error(result.message)
-                            _events.emit(result.message)
                         }
                     }
                 }
@@ -427,7 +451,6 @@ class MemberViewModel(
             if (failures.isNotEmpty()) {
                 val message = failures.joinToString(separator = "\n") { it.message }
                 _loansState.value = UiState.Error(message)
-                _events.emit(message)
                 return
             }
 
@@ -436,13 +459,12 @@ class MemberViewModel(
             val loansValue = loans.valueOrThrow()
             val reservationsValue = reservations.valueOrThrow()
             val sanctionsValue = sanctions.valueOrThrow()
-            _reservedBookIds.value = reservationsValue
+            _reservationStatuses.value = reservationsValue
                 .filter {
                     it.status == ReservationStatus.PENDING ||
                         it.status == ReservationStatus.READY_FOR_PICKUP
                 }
-                .map(Reservation::bookId)
-                .toSet()
+                .associate { it.bookId to it.status }
             val data = MemberLoansData(
                 profile = profileValue,
                 dashboard = dashboardValue,

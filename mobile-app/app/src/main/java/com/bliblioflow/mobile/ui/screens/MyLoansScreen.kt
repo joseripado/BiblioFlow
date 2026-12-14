@@ -50,6 +50,7 @@ import com.biblioflow.mobile.domain.result.UiState
 import com.biblioflow.mobile.presentation.member.MemberLoansData
 import com.biblioflow.mobile.presentation.member.MemberViewModel
 import com.biblioflow.mobile.ui.components.CenteredMessage
+import com.biblioflow.mobile.ui.components.daysUntilDue
 import com.biblioflow.mobile.ui.components.MemberBottomBar
 import com.biblioflow.mobile.ui.components.MemberTab
 import com.biblioflow.mobile.ui.components.RetryMessage
@@ -249,6 +250,8 @@ private fun MyLibraryContent(
                     LoanCard(
                         loan = loan,
                         isRenewing = loan.id in loanRenewalsInProgress,
+                        renewalsLimitReached = loan.renewalsCount >= 2,
+                        accountSanctioned = data.activeSanctions.isNotEmpty(),
                         onRenew = { onRenewLoan(loan) }
                     )
                 }
@@ -309,6 +312,8 @@ private fun EmptyLibrarySection(title: String, body: String) {
 private fun LoanCard(
     loan: Loan,
     isRenewing: Boolean,
+    renewalsLimitReached: Boolean,
+    accountSanctioned: Boolean,
     onRenew: () -> Unit
 ) {
     val overdue = loan.status == LoanStatus.OVERDUE || loan.isPastDue()
@@ -340,12 +345,27 @@ private fun LoanCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (loan.status == LoanStatus.ACTIVE && !overdue) {
-                Button(onClick = onRenew, enabled = !isRenewing) {
+                val canRenew =
+                    !isRenewing && !renewalsLimitReached && !accountSanctioned
+                Button(onClick = onRenew, enabled = canRenew) {
                     if (isRenewing) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
                         Text("Renew loan")
                     }
+                }
+                if (renewalsLimitReached) {
+                    Text(
+                        "Renewal limit reached.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else if (accountSanctioned) {
+                    Text(
+                        "Renewals are unavailable while an account notice is active.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
                 }
             } else if (overdue) {
                 Text(
@@ -443,12 +463,6 @@ private fun Loan.isPastDue(): Boolean = try {
     status != LoanStatus.RETURNED && Instant.parse(dueDate).isBefore(Instant.now())
 } catch (_: Exception) {
     false
-}
-
-private fun Loan.daysUntilDue(): Long? = try {
-    java.time.Duration.between(Instant.now(), Instant.parse(dueDate)).toDays()
-} catch (_: Exception) {
-    null
 }
 
 private fun formatDate(value: String): String = try {

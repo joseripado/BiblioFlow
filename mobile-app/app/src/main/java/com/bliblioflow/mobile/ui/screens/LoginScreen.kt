@@ -94,7 +94,7 @@ fun LoginScreen(viewModel: AuthViewModel) {
             (sessionState as? UiState.Error)?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "We couldn’t restore your session. Please sign in again.",
+                    userFacingError(it.message),
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodyMedium
                 )

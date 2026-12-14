@@ -54,6 +54,7 @@ import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
 import com.biblioflow.mobile.domain.model.Book
 import com.biblioflow.mobile.domain.model.Category
+import com.biblioflow.mobile.domain.model.ReservationStatus
 import com.biblioflow.mobile.domain.result.UiState
 import com.biblioflow.mobile.presentation.member.MemberViewModel
 import com.biblioflow.mobile.ui.components.CenteredMessage
@@ -75,10 +76,15 @@ fun CatalogScreen(
     val availableOnly by viewModel.availableOnly.collectAsStateWithLifecycle()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsStateWithLifecycle()
     val categoriesState by viewModel.categoriesState.collectAsStateWithLifecycle()
-    val reservedBookIds by viewModel.reservedBookIds.collectAsStateWithLifecycle()
+    val reservationStatuses by viewModel.reservationStatuses.collectAsStateWithLifecycle()
     val inProgress by viewModel.reservationInProgress.collectAsStateWithLifecycle()
     val isCatalogPageLoading by viewModel.isCatalogPageLoading.collectAsStateWithLifecycle()
     val hasMoreCatalogPages by viewModel.hasMoreCatalogPages.collectAsStateWithLifecycle()
+    val loansState by viewModel.loansState.collectAsStateWithLifecycle()
+    val accountSanctioned = (loansState as? UiState.Success)
+        ?.value
+        ?.activeSanctions
+        ?.isNotEmpty() == true
     val listState = rememberLazyListState()
     val loadedBooks = (catalogState as? UiState.Success)?.value.orEmpty()
     val visibleBooks by remember(loadedBooks, availableOnly) {
@@ -258,8 +264,9 @@ fun CatalogScreen(
                         items(visibleBooks, key = Book::id) { book ->
                             CatalogBookCard(
                                 book = book,
-                                isReserved = book.id in reservedBookIds,
+                                reservationStatus = reservationStatuses[book.id],
                                 isReserving = book.id in inProgress,
+                                accountSanctioned = accountSanctioned,
                                 onReserve = { viewModel.reserve(book) },
                                 onDetails = { onBookSelected(book) }
                             )
@@ -309,8 +316,9 @@ private fun EmptyCatalogMessage(
 @Composable
 private fun CatalogBookCard(
     book: Book,
-    isReserved: Boolean,
+    reservationStatus: ReservationStatus?,
     isReserving: Boolean,
+    accountSanctioned: Boolean,
     onReserve: () -> Unit,
     onDetails: () -> Unit
 ) {
@@ -357,24 +365,38 @@ private fun CatalogBookCard(
                     },
                     style = MaterialTheme.typography.labelLarge
                 )
-                when {
-                    isReserved -> Text(
-                        "Reservation requested",
+                when (reservationStatus) {
+                    ReservationStatus.PENDING -> Text(
+                        "Waiting for availability",
                         style = MaterialTheme.typography.labelMedium
                     )
-                    book.availableCopies == 0L -> TextButton(
-                        onClick = onReserve,
-                        enabled = !isReserving,
-                        contentPadding = PaddingValues(horizontal = 0.dp)
-                    ) {
-                        if (isReserving) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
+                    ReservationStatus.READY_FOR_PICKUP -> Text(
+                        "Ready for pickup",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    else -> if (book.availableCopies == 0L) {
+                        if (accountSanctioned) {
+                            Text(
+                                "Reservations are unavailable while an account notice is active.",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
                             )
-                            Spacer(Modifier.size(AppSpacing.small))
+                        } else {
+                            TextButton(
+                                onClick = onReserve,
+                                enabled = !isReserving,
+                                contentPadding = PaddingValues(horizontal = 0.dp)
+                            ) {
+                                if (isReserving) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Spacer(Modifier.size(AppSpacing.small))
+                                }
+                                Text(if (isReserving) "Reserving…" else "Reserve")
+                            }
                         }
-                        Text(if (isReserving) "Reserving…" else "Reserve")
                     }
                 }
             }

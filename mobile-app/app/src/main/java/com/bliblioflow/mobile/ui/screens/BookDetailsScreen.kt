@@ -41,16 +41,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import coil.compose.AsyncImage
 import com.biblioflow.mobile.domain.model.Book
+import com.biblioflow.mobile.domain.model.ReservationStatus
 import com.biblioflow.mobile.domain.result.UiState
 import com.biblioflow.mobile.presentation.member.MemberViewModel
 import com.biblioflow.mobile.ui.components.CenteredMessage
 import com.biblioflow.mobile.ui.components.MemberBottomBar
 import com.biblioflow.mobile.ui.components.MemberTab
 import com.biblioflow.mobile.ui.components.RetryMessage
-import com.biblioflow.mobile.ui.navigation.CatalogRoute
-import com.biblioflow.mobile.ui.navigation.HomeRoute
-import com.biblioflow.mobile.ui.navigation.LoansRoute
-import com.biblioflow.mobile.ui.navigation.ProfileRoute
+import com.biblioflow.mobile.ui.navigation.navigateToMemberTab
 import com.biblioflow.mobile.ui.theme.AppSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -62,8 +60,13 @@ fun BookDetailsScreen(
     onBack: () -> Unit
 ) {
     val bookDetailsState by viewModel.bookDetailsState.collectAsStateWithLifecycle()
-    val reservedBookIds by viewModel.reservedBookIds.collectAsStateWithLifecycle()
+    val reservationStatuses by viewModel.reservationStatuses.collectAsStateWithLifecycle()
     val reservationInProgress by viewModel.reservationInProgress.collectAsStateWithLifecycle()
+    val loansState by viewModel.loansState.collectAsStateWithLifecycle()
+    val accountSanctioned = (loansState as? UiState.Success)
+        ?.value
+        ?.activeSanctions
+        ?.isNotEmpty() == true
 
     LaunchedEffect(bookId, viewModel) {
         viewModel.loadBookDetails(bookId)
@@ -86,14 +89,7 @@ fun BookDetailsScreen(
             )
         },
         bottomBar = {
-            MemberBottomBar(MemberTab.EXPLORE) { tab ->
-                when (tab) {
-                    MemberTab.HOME -> navController.navigate(HomeRoute)
-                    MemberTab.EXPLORE -> navController.navigate(CatalogRoute)
-                    MemberTab.LIBRARY -> navController.navigate(LoansRoute)
-                    MemberTab.PROFILE -> navController.navigate(ProfileRoute)
-                }
-            }
+            MemberBottomBar(MemberTab.EXPLORE) { navController.navigateToMemberTab(it) }
         }
     ) { padding ->
         val contentModifier = Modifier
@@ -123,8 +119,9 @@ fun BookDetailsScreen(
                 book = state.value,
                 viewModel = viewModel,
                 navController = navController,
-                reservedBookIds = reservedBookIds,
+                reservationStatus = reservationStatuses[bookId],
                 reservationInProgress = reservationInProgress,
+                accountSanctioned = accountSanctioned,
                 modifier = contentModifier
             )
         }
@@ -136,11 +133,11 @@ private fun BookDetailsContent(
     book: Book,
     viewModel: MemberViewModel,
     navController: NavHostController,
-    reservedBookIds: Set<String>,
+    reservationStatus: ReservationStatus?,
     reservationInProgress: Set<String>,
+    accountSanctioned: Boolean,
     modifier: Modifier
 ) {
-    val isReserved = book.id in reservedBookIds
     val isReserving = book.id in reservationInProgress
 
     Column(
@@ -210,20 +207,28 @@ private fun BookDetailsContent(
                         }
                     )
                     Text(
-                        if (book.availableCopies > 0) {
-                            "You can borrow this book from your library."
-                        } else {
-                            "You can reserve it and your library will update the request status."
+                        when (reservationStatus) {
+                            ReservationStatus.PENDING ->
+                                "Your request is waiting for an available copy."
+                            ReservationStatus.READY_FOR_PICKUP ->
+                                "Your reservation is ready. Visit your library to collect it."
+                            else -> if (book.availableCopies > 0) {
+                                "You can borrow this book from your library."
+                            } else {
+                                "You can reserve it and your library will update the request status."
+                            }
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    if (book.availableCopies == 0L) {
-                        when {
-                            isReserved -> Text(
-                                "Your reservation is already active.",
-                                style = MaterialTheme.typography.bodyMedium
+                    if (reservationStatus == null && book.availableCopies == 0L) {
+                        if (accountSanctioned) {
+                            Text(
+                                "Reservations are unavailable while an account notice is active.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
                             )
-                            else -> Button(
+                        } else {
+                            Button(
                                 onClick = { viewModel.reserve(book) },
                                 enabled = !isReserving,
                                 modifier = Modifier.fillMaxWidth()
@@ -236,6 +241,7 @@ private fun BookDetailsContent(
                                     Spacer(Modifier.size(AppSpacing.small))
                                 }
                                 Text(if (isReserving) "Reserving…" else "Reserve this book")
+                            }
                         }
                     }
                 }
@@ -264,7 +270,6 @@ private fun BookDetailsContent(
             }
         }
     }
-}
 
 @Composable
 private fun DetailRow(label: String, value: String) {

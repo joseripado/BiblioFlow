@@ -3,12 +3,12 @@ package com.biblioflow.mobile
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +26,7 @@ import com.biblioflow.mobile.presentation.auth.AuthViewModel
 import com.biblioflow.mobile.presentation.member.MemberViewModel
 import com.biblioflow.mobile.presentation.startup.StartupState
 import com.biblioflow.mobile.presentation.startup.StartupViewModel
+import com.biblioflow.mobile.ui.components.BrandedLoadingScreen
 import com.biblioflow.mobile.ui.navigation.BiblioFlowNavigation
 import com.biblioflow.mobile.ui.theme.BiblioFlowTheme
 import com.biblioflow.mobile.ui.theme.ThemeMode
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private var pendingAuthRedirect by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         startupViewModel = ViewModelProvider(this)[StartupViewModel::class.java]
         pendingAuthRedirect = intent?.data
@@ -56,7 +58,7 @@ class MainActivity : ComponentActivity() {
 
             BiblioFlowTheme(themeMode) {
                 when (val state = startupState) {
-                    StartupState.Initializing -> StartupLoadingScreen()
+                    StartupState.Initializing -> BrandedLoadingScreen()
                     is StartupState.Error -> StartupErrorScreen(
                         message = state.message,
                         onRetry = startupViewModel::retry
@@ -123,22 +125,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val PREFERENCES_NAME = "biblioflow_preferences"
         const val THEME_MODE_KEY = "theme_mode"
-    }
-}
-
-@androidx.compose.runtime.Composable
-private fun StartupLoadingScreen() {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        CircularProgressIndicator()
-        Text(
-            text = "Preparing your secure library connection…",
-            modifier = Modifier.padding(top = 16.dp),
-            style = MaterialTheme.typography.bodyLarge
-        )
     }
 }
 

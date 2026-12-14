@@ -40,6 +40,38 @@ public sealed class WpfMemberDialogService(
         }
     }
 
+    public Task<MemberProfile?> ShowNewMemberAsync(IMemberService memberService)
+    {
+        ArgumentNullException.ThrowIfNull(memberService);
+        var viewModel = new MemberEditorViewModel(memberService);
+        var dialog = new MemberEditorWindow
+        {
+            DataContext = viewModel,
+            Owner = GetActiveOwner()
+        };
+        void OnRequestClose(bool saved)
+        {
+            dialog.DialogResult = saved;
+            dialog.Close();
+        }
+
+        viewModel.RequestClose += OnRequestClose;
+        try
+        {
+            var result = dialog.ShowDialog();
+            return Task.FromResult(result == true ? viewModel.CreatedMember : null);
+        }
+        catch (Exception ex)
+        {
+            errorReporter.Report(ex, "The new member form could not be opened.");
+            return Task.FromResult<MemberProfile?>(null);
+        }
+        finally
+        {
+            viewModel.RequestClose -= OnRequestClose;
+        }
+    }
+
     private static Window? GetActiveOwner()
     {
         var main = Application.Current?.MainWindow;

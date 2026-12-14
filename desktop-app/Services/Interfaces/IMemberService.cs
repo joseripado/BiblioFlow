@@ -5,6 +5,7 @@ namespace BiblioFlow.Desktop.Services.Interfaces;
 public interface IMemberService
 {
     bool CanChangeRoles { get; }
+    bool CanCreateMembers { get; }
     Task<PagedResult<MemberProfile>> GetMembersAsync(
         MemberQuery query,
         CancellationToken cancellationToken = default);
@@ -12,6 +13,9 @@ public interface IMemberService
         Guid id,
         CancellationToken cancellationToken = default);
     Task<MemberProfile> GetCurrentProfileAsync(
+        CancellationToken cancellationToken = default);
+    Task<MemberProfile> CreateMemberAsync(
+        NewMemberRequest request,
         CancellationToken cancellationToken = default);
     Task<MemberProfile> SetMemberRoleAsync(
         Guid id,

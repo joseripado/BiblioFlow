@@ -53,6 +53,7 @@ public sealed class MembersViewModel : ViewModelBase
 
         LoadCommand = new AsyncRelayCommand(InitializeAsync, errorReporter: _errorReporter);
         ViewDetailsCommand = new AsyncRelayCommand<MemberProfile>(ViewMemberDetailsAsync, errorReporter: _errorReporter);
+        AddMemberCommand = new AsyncRelayCommand(AddMemberAsync, errorReporter: _errorReporter);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         PreviousPageCommand = new RelayCommand(GoToPreviousPage, () => CanGoPreviousPage);
         NextPageCommand = new RelayCommand(GoToNextPage, () => CanGoNextPage);
@@ -78,6 +79,8 @@ public sealed class MembersViewModel : ViewModelBase
 
     public ICommand LoadCommand { get; }
     public ICommand ViewDetailsCommand { get; }
+    public ICommand AddMemberCommand { get; }
+    public bool CanAddMembers => _memberService.CanCreateMembers;
     public RelayCommand ClearFiltersCommand { get; }
     public RelayCommand PreviousPageCommand { get; }
     public RelayCommand NextPageCommand { get; }
@@ -231,6 +234,7 @@ public sealed class MembersViewModel : ViewModelBase
     {
         if (!_isInitialized)
             _isInitialized = true;
+        OnPropertyChanged(nameof(CanAddMembers));
         await LoadMembersAsync();
     }
 
@@ -309,6 +313,25 @@ public sealed class MembersViewModel : ViewModelBase
         catch (Exception ex)
         {
             ShowFeedback("Could not open member details. Please try again.", true);
+            _errorReporter.Report(ex);
+        }
+    }
+
+    public async Task AddMemberAsync()
+    {
+        try
+        {
+            var created = await _dialogService.ShowNewMemberAsync(_memberService);
+            if (created is null)
+                return;
+
+            await LoadMembersAsync();
+            SelectedMember = Members.FirstOrDefault(member => member.Id == created.Id) ?? SelectedMember;
+            ShowFeedback($"{created.FullName} was added as a member.", false);
+        }
+        catch (Exception ex)
+        {
+            ShowFeedback("Could not add the member. Please try again.", true);
             _errorReporter.Report(ex);
         }
     }

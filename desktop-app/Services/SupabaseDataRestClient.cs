@@ -167,6 +167,127 @@ public sealed class SupabaseDataRestClient
         }
     }
 
+    /// <summary>
+    /// Registers a new Supabase Auth user through the public sign-up endpoint.
+    /// Only the publishable key is sent: the operator's session is never used or replaced,
+    /// and the tokens Supabase may return for the new user are discarded.
+    /// Returns the new user's ID, or null when Supabase hides the result
+    /// (for example, when the email is already registered and confirmation is enabled).
+    /// </summary>
+    public async Task<Guid?> SignUpUserAsync(
+        string email,
+        string password,
+        string fullName,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            new Uri(_configuration.ProjectUrl, "auth/v1/signup"))
+        {
+            Content = JsonContent.Create(
+                new SignUpRequest(email, password, new SignUpMetadata(fullName)),
+                options: JsonOptions)
+        };
+        request.Headers.TryAddWithoutValidation("apikey", _configuration.PublicKey);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await _httpClient.SendAsync(
+                request,
+                HttpCompletionOption.ResponseHeadersRead,
+                cancellationToken);
+        }
+        catch (HttpRequestException)
+        {
+            throw new SupabaseDataException(
+                HttpStatusCode.ServiceUnavailable,
+                null,
+                "Could not connect to Supabase.");
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new SupabaseDataException(
+                HttpStatusCode.RequestTimeout,
+                null,
+                "The Supabase request timed out.");
+        }
+
+        using (response)
+        {
+            JsonElement root;
+            try
+            {
+                using var document = await JsonDocument.ParseAsync(
+                    await response.Content.ReadAsStreamAsync(cancellationToken),
+                    cancellationToken: cancellationToken);
+                root = document.RootElement.Clone();
+            }
+            catch (Exception exception) when (exception is JsonException or IOException or HttpRequestException)
+            {
+                if (!response.IsSuccessStatusCode)
+                    throw CreateSignUpException(response.StatusCode, null);
+                throw new SupabaseDataException(
+                    response.StatusCode,
+                    null,
+                    "Supabase returned an invalid sign-up response.");
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorCode = root.ValueKind == JsonValueKind.Object
+                    ? ReadString(root, "error_code") ?? ReadString(root, "code")
+                    : null;
+                throw CreateSignUpException(response.StatusCode, errorCode);
+            }
+
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+
+            // With auto-confirm the user is nested in a session; otherwise the user is the root object.
+            var user = root.TryGetProperty("user", out var nested) && nested.ValueKind == JsonValueKind.Object
+                ? nested
+                : root;
+            // Supabase returns an obfuscated user without identities for an already registered email.
+            if (user.TryGetProperty("identities", out var identities) &&
+                identities.ValueKind == JsonValueKind.Array &&
+                identities.GetArrayLength() == 0)
+            {
+                return null;
+            }
+
+            return Guid.TryParse(ReadString(user, "id"), out var userId) && userId != Guid.Empty
+                ? userId
+                : null;
+        }
+    }
+
+    private static SupabaseDataException CreateSignUpException(HttpStatusCode statusCode, string? errorCode)
+    {
+        var message = errorCode switch
+        {
+            "user_already_exists" or "email_exists" => "An account with this email address already exists.",
+            "weak_password" => "The password is too weak. Use a longer password.",
+            "email_address_invalid" or "validation_failed" => "Enter a valid email address.",
+            "signup_disabled" or "email_provider_disabled" =>
+                "New account registration is disabled in Supabase.",
+            "over_email_send_rate_limit" or "over_request_rate_limit" =>
+                "Too many accounts were created recently. Wait a moment and try again.",
+            _ when statusCode == HttpStatusCode.TooManyRequests =>
+                "Too many accounts were created recently. Wait a moment and try again.",
+            _ => "Supabase could not create the account."
+        };
+        return new SupabaseDataException(statusCode, errorCode, message);
+    }
+
+    private sealed record SignUpRequest(
+        [property: JsonPropertyName("email")] string Email,
+        [property: JsonPropertyName("password")] string Password,
+        [property: JsonPropertyName("data")] SignUpMetadata Data);
+
+    private sealed record SignUpMetadata(
+        [property: JsonPropertyName("full_name")] string FullName);
+
     private HttpRequestMessage CreateRpcRequest(string functionName, object body)
     {
         ArgumentNullException.ThrowIfNull(body);

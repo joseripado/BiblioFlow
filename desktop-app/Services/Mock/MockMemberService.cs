@@ -38,6 +38,36 @@ public sealed class MockMemberService : IMemberService
         }
     }
 
+    public bool CanCreateMembers => CanViewMemberDirectory;
+
+    public Task<MemberProfile> CreateMemberAsync(
+        NewMemberRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var (fullName, email) = MemberRequestValidation.Validate(request);
+        if (!CanCreateMembers)
+            throw new UnauthorizedAccessException("Only active library staff can add members.");
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_sync)
+        {
+            if (_members.Any(member => string.Equals(member.Email, email, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("An account with this email address already exists.");
+
+            var member = new MemberProfile
+            {
+                Id = Guid.NewGuid(),
+                FullName = fullName,
+                Email = email,
+                Role = ProfileRole.Member,
+                Status = ProfileStatus.Active,
+                CreatedAt = DateTime.UtcNow
+            };
+            _members.Add(member);
+            return Task.FromResult(member);
+        }
+    }
+
     public Task<PagedResult<MemberProfile>> GetMembersAsync(
         MemberQuery query,
         CancellationToken cancellationToken = default)

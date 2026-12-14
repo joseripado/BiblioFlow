@@ -207,6 +207,184 @@ public sealed class SupabaseMemberSettingsTests
     }
 
     [Fact]
+    public async Task CreateMember_SignsUpWithPublicKeyOnlyAndReturnsTheNewProfile()
+    {
+        var requests = new List<(HttpRequestMessage Request, string? Body)>();
+        using var httpClient = CreateHttpClient(async request =>
+        {
+            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            requests.Add((request, body));
+            return request.RequestUri!.AbsolutePath == "/auth/v1/signup"
+                ? JsonResponse($$"""{"id":"{{MemberId}}","email":"new@example.org","identities":[{"id":"x"}]}""")
+                : JsonResponse($"[{ProfileJson(MemberId, "New Member", "member", "active", email: "new@example.org")}]");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Librarian"));
+
+        var created = await service.CreateMemberAsync(
+            new NewMemberRequest("  New Member ", " New@Example.org ", "secret123"));
+
+        Assert.Equal(MemberId, created.Id);
+        Assert.Equal(ProfileRole.Member, created.Role);
+        Assert.Equal(2, requests.Count);
+
+        var (signUp, signUpBody) = requests[0];
+        Assert.Equal(HttpMethod.Post, signUp.Method);
+        Assert.Equal("sb_publishable_fake", signUp.Headers.GetValues("apikey").Single());
+        Assert.Null(signUp.Headers.Authorization);
+        using var json = JsonDocument.Parse(signUpBody!);
+        Assert.Equal("new@example.org", json.RootElement.GetProperty("email").GetString());
+        Assert.Equal("secret123", json.RootElement.GetProperty("password").GetString());
+        Assert.Equal("New Member", json.RootElement.GetProperty("data").GetProperty("full_name").GetString());
+
+        AssertAuthenticated(requests[1].Request);
+        Assert.Contains($"id=eq.{MemberId:D}", DecodeQuery(requests[1].Request.RequestUri!.Query));
+    }
+
+    [Fact]
+    public async Task CreateMember_ReadsUserIdFromAutoConfirmedSession()
+    {
+        using var httpClient = CreateHttpClient(request =>
+            request.RequestUri!.AbsolutePath == "/auth/v1/signup"
+                ? JsonResponse($$$"""{"access_token":"t","refresh_token":"r","user":{"id":"{{{MemberId}}}","identities":[{"id":"x"}]}}""")
+                : JsonResponse($"[{ProfileJson(MemberId, "New Member", "member", "active")}]"));
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Admin"));
+
+        var created = await service.CreateMemberAsync(new NewMemberRequest("New Member", "new@example.org", "secret123"));
+
+        Assert.Equal(MemberId, created.Id);
+    }
+
+    [Fact]
+    public async Task CreateMember_ObfuscatedUserMeansTheEmailIsAlreadyRegistered()
+    {
+        var calls = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            calls++;
+            return JsonResponse($$"""{"id":"{{MemberId}}","identities":[]}""");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Librarian"));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateMemberAsync(new NewMemberRequest("Ana", "ana@example.org", "secret123")));
+
+        Assert.Contains("already be registered", exception.Message);
+        Assert.Equal(1, calls);
+    }
+
+    [Theory]
+    [InlineData("user_already_exists", "already exists")]
+    [InlineData("weak_password", "too weak")]
+    [InlineData("signup_disabled", "disabled")]
+    public async Task CreateMember_MapsSupabaseAuthErrors(string errorCode, string expectedMessage)
+    {
+        using var httpClient = CreateHttpClient(_ => new HttpResponseMessage(HttpStatusCode.UnprocessableEntity)
+        {
+            Content = new StringContent(
+                $$"""{"code":422,"error_code":"{{errorCode}}","msg":"raw"}""",
+                Encoding.UTF8,
+                "application/json")
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Librarian"));
+
+        var exception = await Assert.ThrowsAsync<SupabaseDataException>(() =>
+            service.CreateMemberAsync(new NewMemberRequest("Ana", "ana@example.org", "secret123")));
+
+        Assert.Contains(expectedMessage, exception.Message);
+        Assert.Equal(errorCode, exception.ErrorCode);
+    }
+
+    [Fact]
+    public async Task CreateMember_IsRejectedForMembersWithoutSendingRequests()
+    {
+        var calls = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            calls++;
+            return JsonResponse("[]");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Member"));
+
+        Assert.False(service.CanCreateMembers);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.CreateMemberAsync(new NewMemberRequest("Ana", "ana@example.org", "secret123")));
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData("", "ana@example.org", "secret123")]
+    [InlineData("Ana", "not-an-email", "secret123")]
+    [InlineData("Ana", "ana@example.org", "123")]
+    public async Task CreateMember_ValidatesInputBeforeSendingRequests(string name, string email, string password)
+    {
+        var calls = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            calls++;
+            return JsonResponse("[]");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Admin"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            service.CreateMemberAsync(new NewMemberRequest(name, email, password)));
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task MemberEditor_ReportsMismatchedPasswordsWithoutCallingTheService()
+    {
+        var service = new MockMemberService(Session("Librarian"));
+        var viewModel = new MemberEditorViewModel(service)
+        {
+            FullName = "Ana",
+            Email = "ana.new@example.org",
+            Password = "secret123",
+            ConfirmPassword = "secret124"
+        };
+        var closed = false;
+        viewModel.RequestClose += _ => closed = true;
+
+        await viewModel.SaveAsync();
+
+        Assert.Equal("The passwords do not match.", viewModel.ErrorMessage);
+        Assert.False(closed);
+        Assert.Null(viewModel.CreatedMember);
+    }
+
+    [Fact]
+    public async Task MemberEditor_CreatesMemberAndClosesWithSuccess()
+    {
+        var service = new MockMemberService(Session("Librarian"));
+        var viewModel = new MemberEditorViewModel(service)
+        {
+            FullName = " Nueva Socia ",
+            Email = "nueva.socia@example.org",
+            Password = "secret123",
+            ConfirmPassword = "secret123"
+        };
+        bool? closedWith = null;
+        viewModel.RequestClose += saved => closedWith = saved;
+
+        await viewModel.SaveAsync();
+
+        Assert.True(closedWith);
+        Assert.NotNull(viewModel.CreatedMember);
+        Assert.Equal("Nueva Socia", viewModel.CreatedMember!.FullName);
+        Assert.Equal(ProfileRole.Member, viewModel.CreatedMember.Role);
+        Assert.NotNull(await service.GetMemberByIdAsync(viewModel.CreatedMember.Id));
+    }
+
+    [Fact]
+    public async Task MockMemberService_RejectsDuplicateEmails()
+    {
+        var service = new MockMemberService(Session("Admin"));
+        await service.CreateMemberAsync(new NewMemberRequest("Ana", "dup@example.org", "secret123"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.CreateMemberAsync(new NewMemberRequest("Other", "DUP@example.org", "secret123")));
+    }
+
+    [Fact]
     public async Task Settings_DisplaysTheAuthenticatedUsersDatabaseProfile()
     {
         using var httpClient = CreateHttpClient(_ =>

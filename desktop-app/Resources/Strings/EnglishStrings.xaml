@@ -97,6 +97,11 @@
     <system:String x:Key="MemberDetailsTitle">Member Details</system:String>
     <system:String x:Key="MemberUuidLabel">Member UUID</system:String>
     <system:String x:Key="MemberSinceLabel">Member since</system:String>
+    <system:String x:Key="AddMember">Add Member</system:String>
+    <system:String x:Key="NewMemberFullNameLabel">Full Name *</system:String>
+    <system:String x:Key="NewMemberEmailLabel">Email *</system:String>
+    <system:String x:Key="NewMemberPasswordLabel">Initial Password *</system:String>
+    <system:String x:Key="NewMemberConfirmPasswordLabel">Confirm Password *</system:String>
     <system:String x:Key="SaveRole">Save Role</system:String>
 
     <!-- Loans -->

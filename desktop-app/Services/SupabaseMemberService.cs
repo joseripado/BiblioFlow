@@ -9,7 +9,8 @@ namespace BiblioFlow.Desktop.Services;
 /// <summary>
 /// Reads profiles through PostgREST (RLS: own row, or every row for active staff)
 /// and changes roles only through the set_profile_role RPC (active admins only).
-/// Profile creation, deletion and status changes are not exposed by the database API.
+/// New members are registered through Supabase Auth sign-up; the auth trigger creates
+/// their profile with the member role. Deletion and status changes are not exposed.
 /// </summary>
 public sealed class SupabaseMemberService : IMemberService
 {
@@ -45,6 +46,25 @@ public sealed class SupabaseMemberService : IMemberService
             var current = _userSessionService.GetCurrentOperator();
             return current.Status == ProfileStatus.Active && current.RoleLabel == "Admin";
         }
+    }
+
+    public bool CanCreateMembers => CanViewMemberDirectory;
+
+    public async Task<MemberProfile> CreateMemberAsync(
+        NewMemberRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var (fullName, email) = MemberRequestValidation.Validate(request);
+        if (!CanCreateMembers)
+            throw new UnauthorizedAccessException("Only active library staff can add members.");
+
+        var userId = await _dataClient.SignUpUserAsync(email, request.Password, fullName, cancellationToken)
+                     ?? throw new InvalidOperationException(
+                         "The account could not be created. The email address may already be registered.");
+
+        return await GetProfileRowAsync(userId, cancellationToken)
+               ?? throw new InvalidOperationException(
+                   "The account was created, but its member profile could not be found. Refresh the list.");
     }
 
     public async Task<PagedResult<MemberProfile>> GetMembersAsync(

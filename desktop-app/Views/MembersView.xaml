@@ -22,6 +22,7 @@
                     <ColumnDefinition Width="12" />
                     <ColumnDefinition Width="155" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Height="38" Background="#F8FAFC"
                         BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" CornerRadius="8">
@@ -39,6 +40,9 @@
                 <Button Grid.Column="5" Margin="12,0,0,0" Style="{StaticResource SecondaryButtonStyle}"
                         Content="{StaticResource ClearFilters}" Command="{Binding ClearFiltersCommand}"
                         Visibility="{Binding HasActiveFilters, Converter={StaticResource BoolToVisConverter}}" />
+                <Button Grid.Column="6" Margin="12,0,0,0" Style="{StaticResource PrimaryButtonStyle}"
+                        Content="{StaticResource AddMember}" Command="{Binding AddMemberCommand}"
+                        Visibility="{Binding CanAddMembers, Converter={StaticResource BoolToVisConverter}}" />
             </Grid>
         </Border>
 

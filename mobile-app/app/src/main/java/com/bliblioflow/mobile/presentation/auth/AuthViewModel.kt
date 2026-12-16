@@ -2,6 +2,7 @@ package com.biblioflow.mobile.presentation.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.biblioflow.mobile.domain.model.AuthSessionState
 import com.biblioflow.mobile.domain.model.User
 import com.biblioflow.mobile.domain.repository.AuthRepository
 import com.biblioflow.mobile.domain.result.OperationResult
@@ -43,16 +44,20 @@ class AuthViewModel(
 
     init {
         viewModelScope.launch {
-            authRepository.sessionUser
+            authRepository.sessionState
                 .catch { error ->
                     if (error !is Exception || error is CancellationException) throw error
                     val message =
                         "Couldn't restore the saved session. Check your connection and sign in again."
                     _sessionState.value = UiState.Error(message)
-                    _events.emit(message)
                 }
-                .collect { user ->
-                    _sessionState.value = user?.let(UiState<User>::Success) ?: UiState.Empty
+                .collect { session ->
+                    _sessionState.value = when (session) {
+                        AuthSessionState.Restoring -> UiState.Loading
+                        AuthSessionState.SignedOut -> UiState.Empty
+                        is AuthSessionState.Authenticated -> UiState.Success(session.user)
+                        is AuthSessionState.Error -> UiState.Error(session.message)
+                    }
                 }
         }
     }
@@ -78,7 +83,6 @@ class AuthViewModel(
                 }
                 is OperationResult.Failure -> {
                     _formState.value = AuthFormState(errorMessage = result.message)
-                    _events.emit(result.message)
                 }
             }
         }
@@ -108,7 +112,6 @@ class AuthViewModel(
                 }
                 is OperationResult.Failure -> {
                     _formState.value = AuthFormState(errorMessage = result.message)
-                    _events.emit(result.message)
                 }
             }
         }
@@ -131,7 +134,6 @@ class AuthViewModel(
                 }
                 is OperationResult.Failure -> {
                     _formState.value = AuthFormState(errorMessage = result.message)
-                    _events.emit(result.message)
                 }
             }
         }
@@ -149,7 +151,7 @@ class AuthViewModel(
                 is OperationResult.Failure -> {
                     val message =
                         "This authentication link is invalid, expired, or already used. Request a new password reset and try again."
-                    _formState.value = AuthFormState(errorMessage = message)
+                    _formState.value = AuthFormState()
                     _events.emit(message)
                 }
             }
@@ -184,7 +186,6 @@ class AuthViewModel(
                     val message =
                         "We couldn't update your password. Check your connection, or request a new recovery link if this one has expired."
                     _formState.value = AuthFormState(errorMessage = message)
-                    _events.emit(message)
                 }
             }
         }

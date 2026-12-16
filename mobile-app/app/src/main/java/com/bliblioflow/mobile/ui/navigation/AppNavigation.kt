@@ -22,6 +22,7 @@ import androidx.navigation.toRoute
 import com.biblioflow.mobile.domain.result.UiState
 import com.biblioflow.mobile.presentation.auth.AuthViewModel
 import com.biblioflow.mobile.presentation.member.MemberViewModel
+import com.biblioflow.mobile.ui.components.BrandedLoadingScreen
 import com.biblioflow.mobile.ui.components.CenteredMessage
 import com.biblioflow.mobile.ui.components.MemberTab
 import com.biblioflow.mobile.ui.components.userFacingError
@@ -132,81 +133,85 @@ fun BiblioFlowNavigation(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = LoginRoute,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            composable<LoginRoute> {
-                LoginScreen(authViewModel)
-            }
-            composable<PasswordRecoveryRoute> {
-                PasswordRecoveryScreen(authViewModel)
-            }
-            composable<HomeRoute> {
-                if (authState is UiState.Success) {
-                    HomeScreen(memberViewModel, navController)
-                } else {
-                    CenteredMessage("Restoring your secure session…", isLoading = true)
+    if (authState == UiState.Loading || authRedirectPending || isHandlingAuthRedirect) {
+        BrandedLoadingScreen(modifier = modifier.fillMaxSize())
+    } else {
+        Box(modifier = modifier.fillMaxSize()) {
+            NavHost(
+                navController = navController,
+                startDestination = LoginRoute,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                composable<LoginRoute> {
+                    LoginScreen(authViewModel)
+                }
+                composable<PasswordRecoveryRoute> {
+                    PasswordRecoveryScreen(authViewModel)
+                }
+                composable<HomeRoute> {
+                    if (authState is UiState.Success) {
+                        HomeScreen(memberViewModel, navController)
+                    } else {
+                        CenteredMessage("Restoring your secure session…", isLoading = true)
+                    }
+                }
+                composable<CatalogRoute> {
+                    if (authState is UiState.Success) {
+                        CatalogScreen(
+                            viewModel = memberViewModel,
+                            navController = navController,
+                            onBookSelected = { book ->
+                                navController.navigate(BookDetailsRoute(book.id))
+                            }
+                        )
+                    } else {
+                        CenteredMessage("Restoring your secure session…", isLoading = true)
+                    }
+                }
+                composable<BookDetailsRoute> { entry ->
+                    if (authState is UiState.Success) {
+                        val route = entry.toRoute<BookDetailsRoute>()
+                        BookDetailsScreen(
+                            bookId = route.bookId,
+                            viewModel = memberViewModel,
+                            navController = navController,
+                            onBack = { navController.popBackStack() }
+                        )
+                    } else {
+                        CenteredMessage("Restoring your secure session…", isLoading = true)
+                    }
+                }
+                composable<LoansRoute> {
+                    if (authState is UiState.Success) {
+                        MyLoansScreen(
+                            viewModel = memberViewModel,
+                            navController = navController
+                        )
+                    } else {
+                        CenteredMessage("Restoring your secure session…", isLoading = true)
+                    }
+                }
+                composable<ProfileRoute> {
+                    if (authState is UiState.Success) {
+                        ProfileScreen(
+                            viewModel = memberViewModel,
+                            navController = navController,
+                            themeMode = themeMode,
+                            onThemeModeChanged = onThemeModeChanged,
+                            onSignOut = authViewModel::signOut,
+                            onRequestPasswordReset = authViewModel::requestPasswordReset
+                        )
+                    } else {
+                        CenteredMessage("Restoring your secure session…", isLoading = true)
+                    }
                 }
             }
-            composable<CatalogRoute> {
-                if (authState is UiState.Success) {
-                    CatalogScreen(
-                        viewModel = memberViewModel,
-                        navController = navController,
-                        onBookSelected = { book ->
-                            navController.navigate(BookDetailsRoute(book.id))
-                        }
-                    )
-                } else {
-                    CenteredMessage("Restoring your secure session…", isLoading = true)
-                }
-            }
-            composable<BookDetailsRoute> { entry ->
-                if (authState is UiState.Success) {
-                    val route = entry.toRoute<BookDetailsRoute>()
-                    BookDetailsScreen(
-                        bookId = route.bookId,
-                        viewModel = memberViewModel,
-                        navController = navController,
-                        onBack = { navController.popBackStack() }
-                    )
-                } else {
-                    CenteredMessage("Restoring your secure session…", isLoading = true)
-                }
-            }
-            composable<LoansRoute> {
-                if (authState is UiState.Success) {
-                    MyLoansScreen(
-                        viewModel = memberViewModel,
-                        navController = navController
-                    )
-                } else {
-                    CenteredMessage("Restoring your secure session…", isLoading = true)
-                }
-            }
-            composable<ProfileRoute> {
-                if (authState is UiState.Success) {
-                    ProfileScreen(
-                        viewModel = memberViewModel,
-                        navController = navController,
-                        themeMode = themeMode,
-                        onThemeModeChanged = onThemeModeChanged,
-                        onSignOut = authViewModel::signOut,
-                        onRequestPasswordReset = authViewModel::requestPasswordReset
-                    )
-                } else {
-                    CenteredMessage("Restoring your secure session…", isLoading = true)
-                }
-            }
-        }
 
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
     }
 }
 

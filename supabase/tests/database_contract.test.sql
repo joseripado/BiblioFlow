@@ -3,7 +3,7 @@ SET search_path = extensions, public;
 
 BEGIN;
 
-SELECT plan(83);
+SELECT plan(90);
 
 INSERT INTO auth.users (id, email) VALUES
     ('10000000-0000-0000-0000-000000000001', 'staff@example.test'),
@@ -670,6 +670,165 @@ SELECT ok(
           AND status = 'active'
     ),
     'maintenance expires sanctions and reactivates eligible profiles'
+);
+
+INSERT INTO public.books (id, title, authors, isbn, category_id)
+VALUES
+    (
+        '20000000-0000-0000-0000-000000000002',
+        'Pending cancellation fixture',
+        'BiblioFlow test',
+        '0000000000002',
+        '40000000-0000-0000-0000-000000000001'
+    ),
+    (
+        '20000000-0000-0000-0000-000000000003',
+        'FIFO cancellation fixture',
+        'BiblioFlow test',
+        '0000000000003',
+        '40000000-0000-0000-0000-000000000001'
+    ),
+    (
+        '20000000-0000-0000-0000-000000000004',
+        'Unqueued cancellation fixture',
+        'BiblioFlow test',
+        '0000000000004',
+        '40000000-0000-0000-0000-000000000001'
+    );
+
+INSERT INTO public.copies (id, book_id, inventory_code, status)
+VALUES
+    (
+        '30000000-0000-0000-0000-000000000003',
+        '20000000-0000-0000-0000-000000000003',
+        'BF-CANCEL-FIFO',
+        'reserved'
+    ),
+    (
+        '30000000-0000-0000-0000-000000000004',
+        '20000000-0000-0000-0000-000000000004',
+        'BF-CANCEL-AVAILABLE',
+        'reserved'
+    );
+
+INSERT INTO public.reservations (
+    id, user_id, book_id, copy_id, requested_at, pickup_deadline, status
+)
+VALUES
+    (
+        '50000000-0000-0000-0000-000000000001',
+        '10000000-0000-0000-0000-000000000003',
+        '20000000-0000-0000-0000-000000000002',
+        NULL, NOW(), NULL, 'pending'
+    ),
+    (
+        '50000000-0000-0000-0000-000000000002',
+        '10000000-0000-0000-0000-000000000004',
+        '20000000-0000-0000-0000-000000000002',
+        NULL, NOW(), NULL, 'pending'
+    ),
+    (
+        '50000000-0000-0000-0000-000000000003',
+        '10000000-0000-0000-0000-000000000003',
+        '20000000-0000-0000-0000-000000000003',
+        '30000000-0000-0000-0000-000000000003',
+        NOW() - INTERVAL '30 minutes',
+        NOW() + INTERVAL '2 days',
+        'ready_for_pickup'
+    ),
+    (
+        '50000000-0000-0000-0000-000000000004',
+        '10000000-0000-0000-0000-000000000004',
+        '20000000-0000-0000-0000-000000000003',
+        NULL,
+        NOW() - INTERVAL '20 minutes',
+        NULL,
+        'pending'
+    ),
+    (
+        '50000000-0000-0000-0000-000000000005',
+        '10000000-0000-0000-0000-000000000002',
+        '20000000-0000-0000-0000-000000000003',
+        NULL,
+        NOW() - INTERVAL '10 minutes',
+        NULL,
+        'pending'
+    ),
+    (
+        '50000000-0000-0000-0000-000000000006',
+        '10000000-0000-0000-0000-000000000003',
+        '20000000-0000-0000-0000-000000000004',
+        '30000000-0000-0000-0000-000000000004',
+        NOW(),
+        NOW() + INTERVAL '2 days',
+        'ready_for_pickup'
+    );
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
+SET LOCAL ROLE authenticated;
+SELECT is(
+    (public.cancel_reservation('50000000-0000-0000-0000-000000000001')).status,
+    'cancelled'::public.reservation_status,
+    'a member can cancel their own pending reservation'
+);
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000002', true);
+SET LOCAL ROLE authenticated;
+SELECT throws_ok(
+    $$SELECT public.cancel_reservation('50000000-0000-0000-0000-000000000002')$$,
+    '42501',
+    'You cannot cancel this reservation',
+    'a member cannot cancel another member reservation'
+);
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
+SET LOCAL ROLE authenticated;
+SELECT is(
+    (public.cancel_reservation('50000000-0000-0000-0000-000000000003')).status,
+    'cancelled'::public.reservation_status,
+    'a member can cancel their own ready-for-pickup reservation'
+);
+RESET ROLE;
+SELECT ok(
+    EXISTS (
+        SELECT 1
+        FROM public.reservations
+        WHERE id = '50000000-0000-0000-0000-000000000004'
+          AND status = 'ready_for_pickup'
+          AND copy_id = '30000000-0000-0000-0000-000000000003'
+          AND pickup_deadline > NOW()
+          AND pickup_deadline <= NOW() + INTERVAL '3 days'
+    ),
+    'cancelling a ready reservation gives the released copy and a new deadline to the oldest pending request'
+);
+SELECT ok(
+    EXISTS (
+        SELECT 1
+        FROM public.reservations
+        WHERE id = '50000000-0000-0000-0000-000000000005'
+          AND status = 'pending'
+          AND copy_id IS NULL
+          AND pickup_deadline IS NULL
+    ),
+    'later FIFO reservations remain pending after the released copy is reassigned'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
+SET LOCAL ROLE authenticated;
+SELECT is(
+    (public.cancel_reservation('50000000-0000-0000-0000-000000000006')).status,
+    'cancelled'::public.reservation_status,
+    'a member can cancel a ready reservation when no other request is queued'
+);
+RESET ROLE;
+SELECT is(
+    (SELECT status
+     FROM public.copies
+     WHERE id = '30000000-0000-0000-0000-000000000004'),
+    'available'::public.copy_status,
+    'a released copy remains available when no reservation is waiting'
 );
 
 SELECT * FROM finish();

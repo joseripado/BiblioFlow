@@ -1,6 +1,7 @@
 package com.biblioflow.mobile.data.repository
 
 import com.biblioflow.mobile.data.SupabaseClientFactory
+import com.biblioflow.mobile.domain.model.AuthSessionState
 import com.biblioflow.mobile.domain.model.User
 import com.biblioflow.mobile.domain.repository.AuthRepository
 import com.biblioflow.mobile.domain.result.OperationResult
@@ -8,6 +9,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.parseSessionFromUrl
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.status.RefreshFailureCause
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserInfo
 import kotlinx.coroutines.CancellationException
@@ -19,13 +21,8 @@ import kotlinx.serialization.json.put
 class SupabaseAuthRepository(
     private val client: SupabaseClient
 ) : AuthRepository {
-    override val sessionUser: Flow<User?> = client.auth.sessionStatus.map { status ->
-        if (status is SessionStatus.Authenticated) {
-            status.session.user?.toDomain()
-        } else {
-            null
-        }
-    }
+    override val sessionState: Flow<AuthSessionState> =
+        client.auth.sessionStatus.map { it.toAuthSessionState() }
 
     override suspend fun signIn(email: String, password: String): OperationResult<User> =
         capture("Sign in") {
@@ -106,12 +103,28 @@ class SupabaseAuthRepository(
             OperationResult.Failure("$action failed: ${error.message ?: "Check your connection and try again."}", error)
         }
 
-    private fun UserInfo.toDomain() = User(
-        id = id,
-        email = email,
-        fullName = userMetadata?.get("full_name")?.toString()?.trim('"')
-            ?.ifBlank { null }
-            ?: email?.substringBefore('@')?.ifBlank { null }
-            ?: "Member"
+}
+
+internal fun SessionStatus.toAuthSessionState(): AuthSessionState = when (this) {
+    SessionStatus.Initializing -> AuthSessionState.Restoring
+    is SessionStatus.Authenticated -> session.user?.toDomain()
+        ?.let { AuthSessionState.Authenticated(it) }
+        ?: AuthSessionState.SignedOut
+    is SessionStatus.NotAuthenticated -> AuthSessionState.SignedOut
+    is SessionStatus.RefreshFailure -> AuthSessionState.Error(
+        if (cause is RefreshFailureCause.NetworkError) {
+            "The saved session could not be refreshed because the network is unavailable. Reconnect and try again."
+        } else {
+            "The saved session could not be refreshed. Please sign in again."
+        }
     )
 }
+
+private fun UserInfo.toDomain() = User(
+    id = id,
+    email = email,
+    fullName = userMetadata?.get("full_name")?.toString()?.trim('"')
+        ?.ifBlank { null }
+        ?: email?.substringBefore('@')?.ifBlank { null }
+        ?: "Member"
+)

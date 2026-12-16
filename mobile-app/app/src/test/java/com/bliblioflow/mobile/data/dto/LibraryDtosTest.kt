@@ -3,6 +3,7 @@ package com.biblioflow.mobile.data.dto
 import com.biblioflow.mobile.domain.model.Book
 import com.biblioflow.mobile.domain.model.LoanStatus
 import com.biblioflow.mobile.domain.model.ReservationStatus
+import com.biblioflow.mobile.domain.model.SanctionStatus
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
 import org.junit.Assert.assertEquals
@@ -77,7 +78,7 @@ class LibraryDtosTest {
     }
 
     @Test
-    fun reservationDtoMapsNestedBookAndStatus() {
+    fun reservationDtoMapsPhysicalDisplayColumnsAndStatus() {
         val dto = json.decodeFromString<ReservationDto>(
             """
             {
@@ -86,13 +87,37 @@ class LibraryDtosTest {
               "requested_at": "2026-11-01T10:00:00Z",
               "pickup_deadline": null,
               "status": "pending",
-              "books": {"title": "The Library"}
+              "borrower_name": "A. Reader",
+              "book_title": "The Library"
             }
             """.trimIndent()
         )
 
         assertEquals(ReservationStatus.PENDING, dto.toDomain().status)
+        assertEquals("A. Reader", dto.toDomain().borrowerName)
         assertEquals("The Library", dto.toDomain().bookTitle)
+    }
+
+    @Test
+    fun sanctionDtoMapsDisplayColumnsAndAllowsNoRelatedBook() {
+        val dto = json.decodeFromString<SanctionDto>(
+            """
+            {
+              "id": "sanction-1",
+              "loan_id": "loan-1",
+              "start_date": "2026-11-01T10:00:00Z",
+              "end_date": "2026-11-03T10:00:00Z",
+              "reason": "Late return",
+              "status": "active",
+              "borrower_name": "A. Reader",
+              "book_title": null
+            }
+            """.trimIndent()
+        )
+
+        assertEquals(SanctionStatus.ACTIVE, dto.toDomain().status)
+        assertEquals("A. Reader", dto.toDomain().borrowerName)
+        assertEquals(null, dto.toDomain().bookTitle)
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.biblioflow.mobile.presentation.auth
 
 import com.biblioflow.mobile.domain.model.User
+import com.biblioflow.mobile.domain.model.AuthSessionState
 import com.biblioflow.mobile.domain.repository.AuthRepository
 import com.biblioflow.mobile.domain.result.OperationResult
 import com.biblioflow.mobile.domain.result.UiState
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -36,14 +38,35 @@ class AuthViewModelTest {
 
         assertEquals(UiState.Loading, viewModel.sessionState.value)
         runCurrent()
+        assertEquals(UiState.Loading, viewModel.sessionState.value)
+
+        repository.session.value = AuthSessionState.SignedOut
+        runCurrent()
         assertEquals(UiState.Empty, viewModel.sessionState.value)
 
         val user = User("member-1", "reader@example.test", "Reader")
-        repository.session.value = user
+        repository.session.value = AuthSessionState.Authenticated(user)
         runCurrent()
 
         assertEquals(UiState.Success(user), viewModel.sessionState.value)
     }
+
+    @Test
+    fun sessionRefreshFailureDoesNotMasqueradeAsSignedOut() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeAuthRepository()
+            val viewModel = AuthViewModel(repository)
+
+            repository.session.value = AuthSessionState.Error(
+                "The saved session could not be refreshed. Please sign in again."
+            )
+            runCurrent()
+
+            assertEquals(
+                UiState.Error("The saved session could not be refreshed. Please sign in again."),
+                viewModel.sessionState.value
+            )
+        }
 
     @Test
     fun unavailableNetworkDuringSessionRestoreShowsLoginRecoveryError() =
@@ -52,9 +75,6 @@ class AuthViewModelTest {
                 sessionFlow = flow { throw IOException("offline") }
             }
             val viewModel = AuthViewModel(repository)
-            val sessionError = async(start = CoroutineStart.UNDISPATCHED) {
-                viewModel.events.first()
-            }
 
             runCurrent()
 
@@ -63,10 +83,6 @@ class AuthViewModelTest {
                     "Couldn't restore the saved session. Check your connection and sign in again."
                 ),
                 viewModel.sessionState.value
-            )
-            assertEquals(
-                "Couldn't restore the saved session. Check your connection and sign in again.",
-                sessionError.await()
             )
         }
 
@@ -90,6 +106,9 @@ class AuthViewModelTest {
             val signInGate = CompletableDeferred<Unit>()
             repository.signInGate = signInGate
             val viewModel = AuthViewModel(repository)
+            val event = async(start = CoroutineStart.UNDISPATCHED) {
+                withTimeoutOrNull(1) { viewModel.events.first() }
+            }
 
             viewModel.signIn("reader@example.test", "secret")
             runCurrent()
@@ -99,6 +118,7 @@ class AuthViewModelTest {
 
             assertFalse(viewModel.formState.value.isSubmitting)
             assertEquals("Network unavailable", viewModel.formState.value.errorMessage)
+            assertNull(event.await())
         }
 
     @Test
@@ -197,6 +217,9 @@ class AuthViewModelTest {
                 redirectResult = OperationResult.Failure("sensitive SDK detail")
             }
             val viewModel = AuthViewModel(repository)
+            val event = async(start = CoroutineStart.UNDISPATCHED) {
+                viewModel.events.first()
+            }
 
             viewModel.handleAuthRedirect("biblioflow://auth/reset-password")
             advanceUntilIdle()
@@ -205,8 +228,9 @@ class AuthViewModelTest {
             assertFalse(viewModel.isHandlingAuthRedirect.value)
             assertEquals(
                 "This authentication link is invalid, expired, or already used. Request a new password reset and try again.",
-                viewModel.formState.value.errorMessage
+                event.await()
             )
+            assertNull(viewModel.formState.value.errorMessage)
         }
 
     @Test
@@ -266,8 +290,8 @@ class AuthViewModelTest {
 }
 
 private class FakeAuthRepository : AuthRepository {
-    val session = MutableStateFlow<User?>(null)
-    var sessionFlow: Flow<User?> = session
+    val session = MutableStateFlow<AuthSessionState>(AuthSessionState.Restoring)
+    var sessionFlow: Flow<AuthSessionState> = session
     var signInCalls = 0
     var signUpCalls = 0
     var resetCalls = 0
@@ -279,7 +303,7 @@ private class FakeAuthRepository : AuthRepository {
     var redirectResult: OperationResult<Boolean> = OperationResult.Success(true)
     var passwordUpdateResult: OperationResult<Unit> = OperationResult.Success(Unit)
 
-    override val sessionUser: Flow<User?> get() = sessionFlow
+    override val sessionState: Flow<AuthSessionState> get() = sessionFlow
 
     override suspend fun signIn(email: String, password: String): OperationResult<User> {
         signInCalls++

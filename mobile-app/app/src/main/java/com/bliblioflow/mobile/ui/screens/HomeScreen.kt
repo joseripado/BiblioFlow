@@ -38,14 +38,14 @@ import com.biblioflow.mobile.domain.result.UiState
 import com.biblioflow.mobile.presentation.member.MemberLoansData
 import com.biblioflow.mobile.presentation.member.MemberViewModel
 import com.biblioflow.mobile.ui.components.CenteredMessage
+import com.biblioflow.mobile.ui.components.daysUntilDue
 import com.biblioflow.mobile.ui.components.MemberBottomBar
 import com.biblioflow.mobile.ui.components.MemberTab
 import com.biblioflow.mobile.ui.components.RetryMessage
 import com.biblioflow.mobile.ui.navigation.CatalogRoute
 import com.biblioflow.mobile.ui.navigation.LoansRoute
-import com.biblioflow.mobile.ui.navigation.ProfileRoute
+import com.biblioflow.mobile.ui.navigation.navigateToMemberTab
 import com.biblioflow.mobile.ui.theme.AppSpacing
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -76,14 +76,7 @@ fun HomeScreen(
             )
         },
         bottomBar = {
-            MemberBottomBar(MemberTab.HOME) { tab ->
-                when (tab) {
-                    MemberTab.HOME -> Unit
-                    MemberTab.EXPLORE -> navController.navigate(CatalogRoute)
-                    MemberTab.LIBRARY -> navController.navigate(LoansRoute)
-                    MemberTab.PROFILE -> navController.navigate(ProfileRoute)
-                }
-            }
+            MemberBottomBar(MemberTab.HOME) { navController.navigateToMemberTab(it) }
         }
     ) { padding ->
         PullToRefreshBox(
@@ -225,6 +218,8 @@ private fun HomeContent(
                     ) {
                         Text("Account notice", style = MaterialTheme.typography.titleMedium)
                         data.activeSanctions.forEach { sanction ->
+                            Text("Borrower: ${sanction.borrowerName}")
+                            sanction.bookTitle?.let { Text("Book: $it") }
                             Text(sanction.reason)
                             Text(
                                 "Active until ${formatShortDate(sanction.endDate)}",
@@ -349,12 +344,6 @@ private fun HomeEmptyState(
         )
         Button(onClick = onExplore) { Text("Explore books") }
     }
-}
-
-private fun Loan.daysUntilDue(): Long? = try {
-    Duration.between(Instant.now(), Instant.parse(dueDate)).toDays()
-} catch (_: Exception) {
-    null
 }
 
 private fun Loan.dueSummary(): String {

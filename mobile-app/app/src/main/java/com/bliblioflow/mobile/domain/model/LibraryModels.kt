@@ -67,6 +67,7 @@ data class Reservation(
     @SerialName("requested_at") val requestedAt: String,
     @SerialName("pickup_deadline") val pickupDeadline: String? = null,
     val status: ReservationStatus,
+    @SerialName("borrower_name") val borrowerName: String = "",
     @SerialName("book_title") val bookTitle: String = ""
 )
 
@@ -86,7 +87,9 @@ data class Sanction(
     @SerialName("start_date") val startDate: String,
     @SerialName("end_date") val endDate: String,
     val reason: String,
-    val status: SanctionStatus
+    val status: SanctionStatus,
+    @SerialName("borrower_name") val borrowerName: String = "",
+    @SerialName("book_title") val bookTitle: String? = null
 )
 
 @Serializable

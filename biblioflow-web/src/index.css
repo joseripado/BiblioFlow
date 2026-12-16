@@ -6,6 +6,7 @@ body { margin: 0; font-family: system-ui, sans-serif; background: #f6f7f9; color
 .filters { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 16px; }
 .filters input[type='search'] { flex: 1; min-width: 220px; }
 .filters input[type='search'], .filters select { padding: 8px; }
+.filters .year-input { width: 110px; padding: 8px; }
 .book-list { list-style: none; padding: 0; display: grid; gap: 12px; }
 .book-card { background: #fff; border: 1px solid #d9dee5; border-radius: 8px; padding: 12px 16px; }
 .book-card h2 { margin: 0 0 4px; font-size: 1.1rem; }

@@ -16,6 +16,7 @@ public sealed class LoanEditorViewModel : ObservableObject
     private string? _errorMessage;
     private bool _isLoading;
     private bool _isSaving;
+    private int _heldForReservationsCount;
 
     public LoanEditorViewModel(ILoanService loanService, IUserFacingErrorReporter errorReporter)
     {
@@ -73,6 +74,25 @@ public sealed class LoanEditorViewModel : ObservableObject
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
     public bool HasMembers => Members.Count > 0;
     public bool HasAvailableCopies => AvailableCopies.Count > 0;
+
+    /// <summary>Available copies not offered because their book has outstanding reservations.</summary>
+    public int HeldForReservationsCount
+    {
+        get => _heldForReservationsCount;
+        private set
+        {
+            if (SetProperty(ref _heldForReservationsCount, value))
+            {
+                OnPropertyChanged(nameof(HasCopiesHeldForReservations));
+                OnPropertyChanged(nameof(HeldForReservationsNotice));
+            }
+        }
+    }
+
+    public bool HasCopiesHeldForReservations => HeldForReservationsCount > 0;
+    public string HeldForReservationsNotice => HeldForReservationsCount == 1
+        ? "1 available copy is not listed because its book has reservations waiting. Complete the reservation pickup from Reservations."
+        : $"{HeldForReservationsCount} available copies are not listed because their books have reservations waiting. Complete the reservation pickups from Reservations.";
     public bool IsLoading
     {
         get => _isLoading;
@@ -102,15 +122,16 @@ public sealed class LoanEditorViewModel : ObservableObject
         try
         {
             var membersTask = _loanService.GetEligibleMembersAsync();
-            var copiesTask = _loanService.GetAvailableCopiesAsync();
+            var copiesTask = _loanService.GetLoanableCopiesAsync();
             await Task.WhenAll(membersTask, copiesTask);
 
             Members.Clear();
             foreach (var member in membersTask.Result)
                 Members.Add(member);
             AvailableCopies.Clear();
-            foreach (var copy in copiesTask.Result)
+            foreach (var copy in copiesTask.Result.Copies)
                 AvailableCopies.Add(copy);
+            HeldForReservationsCount = copiesTask.Result.HeldForReservationsCount;
             OnPropertyChanged(nameof(HasMembers));
             OnPropertyChanged(nameof(HasAvailableCopies));
             SelectedMember = Members.FirstOrDefault();

@@ -12,6 +12,28 @@ public sealed class SupabaseCopyService : ICopyService
     private const string CopySelect =
         "id,book_id,inventory_code,location,status,created_at,updated_at,book:books(title,isbn)";
 
+    private const string CirculationManagedStatusMessage =
+        "On-loan and reserved statuses are managed by loans and reservations.";
+    private const string ChangedWhileEditingMessage =
+        "The copy changed while it was being edited. Reload it and try again.";
+
+    private static readonly IReadOnlyDictionary<string, Func<Exception>> UpdateErrors =
+        new Dictionary<string, Func<Exception>>(StringComparer.Ordinal)
+        {
+            ["Copy not found"] = () => new KeyNotFoundException("The selected copy no longer exists."),
+            ["Book not found"] = () => new KeyNotFoundException("The selected catalog book no longer exists."),
+            ["Copy changed while it was being edited"] = () =>
+                new InvalidOperationException(ChangedWhileEditingMessage),
+            ["Loan and reservation copy statuses are managed by circulation"] = () =>
+                new InvalidOperationException(CirculationManagedStatusMessage),
+            ["Copies on loan or reserved cannot change book"] = () =>
+                new InvalidOperationException("Copies that are on loan or reserved cannot be moved to another book."),
+            ["Copies with reservation history cannot change book"] = () =>
+                new InvalidOperationException("Copies with reservation history cannot be moved to another book."),
+            ["Inventory code is required"] = () => new ArgumentException("The inventory code is required."),
+            ["Copy location is required"] = () => new ArgumentException("The physical location is required.")
+        };
+
     private readonly SupabaseDataRestClient _dataClient;
     private readonly IUserSessionService _userSessionService;
 
@@ -159,8 +181,8 @@ public sealed class SupabaseCopyService : ICopyService
         ArgumentNullException.ThrowIfNull(copy);
         EnsureStaff();
         ValidateCopy(copy);
-        if (copy.Status == CopyStatus.Reserved)
-            throw new InvalidOperationException("Copies can only be reserved by reservation processing.");
+        if (copy.Status is CopyStatus.OnLoan or CopyStatus.Reserved)
+            throw new InvalidOperationException(CirculationManagedStatusMessage);
 
         var rows = await _dataClient.PostRowsAsync<CopyRow>(
             "copies",
@@ -192,52 +214,52 @@ public sealed class SupabaseCopyService : ICopyService
                        ?? throw new KeyNotFoundException("The selected copy no longer exists.");
         EnsureManualStatusTransitionAllowed(existing.Status, copy.Status);
 
-        var rows = await _dataClient.PatchRowsAsync<CopyRow>(
-            "copies",
-            CreateWritePayload(copy),
-            new Dictionary<string, string>
-            {
-                ["id"] = $"eq.{copy.Id:D}",
-                ["status"] = $"eq.{ToDatabaseStatus(existing.Status)}",
-                ["select"] = CopySelect
-            },
-            cancellationToken);
-        if (rows.Count == 0)
-            throw new InvalidOperationException(
-                "The copy changed while it was being edited. Reload it and try again.");
-        if (rows.Count != 1)
-            throw new SupabaseDataException(
-                HttpStatusCode.OK,
-                null,
-                "Supabase returned an unexpected number of updated physical copies.");
+        // update_copy locks the book before the copy, like every circulation RPC, and only
+        // applies the change if the copy still has the status this edit started from.
+        CopyRow row;
+        try
+        {
+            row = await _dataClient.InvokeRpcAsync<CopyRow>(
+                "update_copy",
+                new UpdateCopyPayload(
+                    copy.Id,
+                    ToDatabaseStatus(existing.Status),
+                    copy.BookId,
+                    copy.InventoryCode.Trim(),
+                    copy.Location.Trim(),
+                    ToDatabaseStatus(copy.Status)),
+                new Dictionary<string, string> { ["select"] = CopySelect },
+                cancellationToken);
+        }
+        catch (SupabaseDataException exception)
+        {
+            throw SupabaseRecordMapping.MapRpcError(
+                exception,
+                "Only librarians and administrators can update physical copies.",
+                UpdateErrors);
+        }
 
-        var updated = MapCopy(rows[0], existing.HasLoanHistory);
+        var updated = MapCopy(row, existing.HasLoanHistory);
         CopiesChanged?.Invoke();
         return updated;
     }
 
-    public async Task<BookCopy> ReserveCopyAsync(
+    // In Supabase, copies are reserved and released only by the reservation RPCs
+    // (create_reservation, cancel_reservation, pickup_reservation, daily maintenance).
+    public Task<BookCopy> ReserveCopyAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
         EnsureStaff();
-        return await ChangeStatusAsync(
-            id,
-            CopyStatus.Available,
-            CopyStatus.Reserved,
-            cancellationToken);
+        return Task.FromException<BookCopy>(new InvalidOperationException(CirculationManagedStatusMessage));
     }
 
-    public async Task<BookCopy> ReleaseReservedCopyAsync(
+    public Task<BookCopy> ReleaseReservedCopyAsync(
         Guid id,
         CancellationToken cancellationToken = default)
     {
         EnsureStaff();
-        return await ChangeStatusAsync(
-            id,
-            CopyStatus.Reserved,
-            CopyStatus.Available,
-            cancellationToken);
+        return Task.FromException<BookCopy>(new InvalidOperationException(CirculationManagedStatusMessage));
     }
 
     public async Task DeleteCopyAsync(
@@ -270,44 +292,6 @@ public sealed class SupabaseCopyService : ICopyService
                 "Supabase deleted an unexpected number of physical copies.");
 
         CopiesChanged?.Invoke();
-    }
-
-    private async Task<BookCopy> ChangeStatusAsync(
-        Guid id,
-        CopyStatus expectedStatus,
-        CopyStatus newStatus,
-        CancellationToken cancellationToken)
-    {
-        if (id == Guid.Empty)
-            throw new ArgumentException("A valid copy ID is required.", nameof(id));
-
-        var rows = await _dataClient.PatchRowsAsync<CopyRow>(
-            "copies",
-            new StatusWritePayload(ToDatabaseStatus(newStatus)),
-            new Dictionary<string, string>
-            {
-                ["id"] = $"eq.{id:D}",
-                ["status"] = $"eq.{ToDatabaseStatus(expectedStatus)}",
-                ["select"] = CopySelect
-            },
-            cancellationToken);
-        if (rows.Count == 0)
-        {
-            var current = await GetCopyByIdAsync(id, cancellationToken)
-                          ?? throw new KeyNotFoundException("The selected copy no longer exists.");
-            throw new InvalidOperationException(
-                $"Only copies with status \"{expectedStatus}\" can be changed to \"{newStatus}\". Current status: \"{current.Status}\".");
-        }
-        if (rows.Count != 1)
-            throw new SupabaseDataException(
-                HttpStatusCode.OK,
-                null,
-                "Supabase returned an unexpected number of updated physical copies.");
-
-        var result = MapCopy(rows[0], hasLoanHistory: false);
-        await ApplyLoanHistoryAsync([result], cancellationToken);
-        CopiesChanged?.Invoke();
-        return result;
     }
 
     private async Task ApplyLoanHistoryAsync(
@@ -371,11 +355,11 @@ public sealed class SupabaseCopyService : ICopyService
         CopyStatus currentStatus,
         CopyStatus nextStatus)
     {
-        if ((currentStatus == CopyStatus.Reserved && nextStatus != CopyStatus.Reserved) ||
-            (currentStatus != CopyStatus.Reserved && nextStatus == CopyStatus.Reserved))
+        if (currentStatus != nextStatus &&
+            (currentStatus is CopyStatus.OnLoan or CopyStatus.Reserved ||
+             nextStatus is CopyStatus.OnLoan or CopyStatus.Reserved))
         {
-            throw new InvalidOperationException(
-                "Reservation-assigned copies can only change availability through reservation processing.");
+            throw new InvalidOperationException(CirculationManagedStatusMessage);
         }
     }
 
@@ -498,8 +482,13 @@ public sealed class SupabaseCopyService : ICopyService
         [property: JsonPropertyName("location")] string Location,
         [property: JsonPropertyName("status")] string Status);
 
-    private sealed record StatusWritePayload(
-        [property: JsonPropertyName("status")] string Status);
+    private sealed record UpdateCopyPayload(
+        [property: JsonPropertyName("p_copy_id")] Guid CopyId,
+        [property: JsonPropertyName("p_expected_status")] string ExpectedStatus,
+        [property: JsonPropertyName("p_book_id")] Guid BookId,
+        [property: JsonPropertyName("p_inventory_code")] string InventoryCode,
+        [property: JsonPropertyName("p_location")] string Location,
+        [property: JsonPropertyName("p_status")] string Status);
 
     private sealed class CopyRow
     {

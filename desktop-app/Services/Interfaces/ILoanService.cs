@@ -15,6 +15,12 @@ public interface ILoanService
     Task<IReadOnlyList<BookCopy>> GetAvailableCopiesAsync(
         CancellationToken cancellationToken = default);
     /// <summary>
+    /// Loanable copies together with the number of available copies hidden because their
+    /// book has outstanding reservations.
+    /// </summary>
+    Task<LoanableCopies> GetLoanableCopiesAsync(
+        CancellationToken cancellationToken = default);
+    /// <summary>
     /// Creates a loan starting now and due <see cref="LoanPolicy.LoanPeriodDays"/> days later.
     /// Loan dates are always assigned by the backend.
     /// </summary>

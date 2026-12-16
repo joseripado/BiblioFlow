@@ -13,6 +13,7 @@ namespace BiblioFlow.Desktop.Services;
 public sealed class SupabaseDataRestClient
 {
     private const int MaximumPageSize = 1000;
+    private const int MaximumRpcAttempts = 3;
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = false
@@ -131,18 +132,28 @@ public sealed class SupabaseDataRestClient
         object body,
         CancellationToken cancellationToken = default)
     {
-        using var request = CreateRpcRequest(functionName, body);
-        using var response = await SendAsync(request, cancellationToken);
+        using var response = await SendRpcAsync(functionName, body, null, cancellationToken);
     }
 
-    public async Task<T> InvokeRpcAsync<T>(
+    public Task<T> InvokeRpcAsync<T>(
         string functionName,
         object body,
         CancellationToken cancellationToken = default)
+        where T : class =>
+        InvokeRpcAsync<T>(functionName, body, null, cancellationToken);
+
+    /// <summary>
+    /// Calls an RPC; <paramref name="parameters"/> are sent as query parameters, for example
+    /// a PostgREST <c>select</c> that embeds related rows in a function's table-typed result.
+    /// </summary>
+    public async Task<T> InvokeRpcAsync<T>(
+        string functionName,
+        object body,
+        IReadOnlyDictionary<string, string>? parameters,
+        CancellationToken cancellationToken = default)
         where T : class
     {
-        using var request = CreateRpcRequest(functionName, body);
-        using var response = await SendAsync(request, cancellationToken);
+        using var response = await SendRpcAsync(functionName, body, parameters, cancellationToken);
         try
         {
             return await response.Content.ReadFromJsonAsync<T>(JsonOptions, cancellationToken)
@@ -288,7 +299,37 @@ public sealed class SupabaseDataRestClient
     private sealed record SignUpMetadata(
         [property: JsonPropertyName("full_name")] string FullName);
 
-    private HttpRequestMessage CreateRpcRequest(string functionName, object body)
+    /// <summary>
+    /// Sends an RPC, retrying when PostgreSQL aborted it because of a deadlock, a serialization
+    /// failure or a lock timeout. Each RPC runs in its own transaction, so an aborted attempt
+    /// changed nothing and is safe to repeat.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendRpcAsync(
+        string functionName,
+        object body,
+        IReadOnlyDictionary<string, string>? parameters,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            using var request = CreateRpcRequest(functionName, body, parameters);
+            try
+            {
+                return await SendAsync(request, cancellationToken);
+            }
+            catch (SupabaseDataException exception) when (
+                attempt < MaximumRpcAttempts &&
+                exception.ErrorCode is "40P01" or "40001" or "55P03")
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(150 * attempt), cancellationToken);
+            }
+        }
+    }
+
+    private HttpRequestMessage CreateRpcRequest(
+        string functionName,
+        object body,
+        IReadOnlyDictionary<string, string>? parameters)
     {
         ArgumentNullException.ThrowIfNull(body);
         if (string.IsNullOrWhiteSpace(functionName) ||
@@ -297,7 +338,7 @@ public sealed class SupabaseDataRestClient
             throw new ArgumentException("A valid Supabase RPC function name is required.", nameof(functionName));
         }
 
-        return new HttpRequestMessage(HttpMethod.Post, CreateUri($"rpc/{functionName}", null))
+        return new HttpRequestMessage(HttpMethod.Post, CreateUri($"rpc/{functionName}", parameters))
         {
             Content = JsonContent.Create(body, body.GetType(), options: JsonOptions)
         };

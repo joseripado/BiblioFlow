@@ -127,6 +127,10 @@ public sealed class MockLoanService : ILoanService
     }
 
     public async Task<IReadOnlyList<BookCopy>> GetAvailableCopiesAsync(
+        CancellationToken cancellationToken = default) =>
+        (await GetLoanableCopiesAsync(cancellationToken)).Copies;
+
+    public async Task<LoanableCopies> GetLoanableCopiesAsync(
         CancellationToken cancellationToken = default)
     {
         EnsureOperatorCanProcessLoans();
@@ -155,13 +159,14 @@ public sealed class MockLoanService : ILoanService
                 booksWithReservations.Add(bookId);
         }
 
-        return copies
-            .Where(copy =>
-                copy.Status == CopyStatus.Available &&
-                !activeCopyIds.Contains(copy.Id) &&
-                !booksWithReservations.Contains(copy.BookId))
+        var available = copies
+            .Where(copy => copy.Status == CopyStatus.Available && !activeCopyIds.Contains(copy.Id))
+            .ToArray();
+        var loanable = available
+            .Where(copy => !booksWithReservations.Contains(copy.BookId))
             .OrderBy(copy => copy.InventoryCode, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+        return new LoanableCopies(loanable, available.Length - loanable.Length);
     }
 
     public Task<Loan> CreateLoanAsync(

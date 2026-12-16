@@ -171,7 +171,7 @@
     <system:String x:Key="ReservationStatusLabel">Reservation Status</system:String>
     <system:String x:Key="AssignedCopyLabel">Assigned Copy</system:String>
     <system:String x:Key="QueuePositionLabel">Queue Position</system:String>
-    <system:String x:Key="ReservationManagedCopyStatus">Copy availability is managed by reservation processing.</system:String>
+    <system:String x:Key="ReservationManagedCopyStatus">On-loan and reserved statuses are managed by loans and reservations.</system:String>
 
     <!-- Sanctions -->
     <system:String x:Key="SanctionsSearchPlaceholder">Search by member, book, inventory code or reason...</system:String>

@@ -271,10 +271,11 @@ public sealed class SupabaseLoanReservationTests
         });
         var service = new SupabaseLoanService(CreateDataClient(httpClient), Staff(), new FixedTime(Now));
 
-        var copies = await service.GetAvailableCopiesAsync();
+        var loanable = await service.GetLoanableCopiesAsync();
 
         Assert.Contains("status=in.(pending,ready_for_pickup)", reservationQuery);
-        Assert.Equal(CopyId, Assert.Single(copies).Id);
+        Assert.Equal(CopyId, Assert.Single(loanable.Copies).Id);
+        Assert.Equal(1, loanable.HeldForReservationsCount);
     }
 
     [Fact]

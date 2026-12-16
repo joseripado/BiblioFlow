@@ -25,15 +25,16 @@ public sealed class CopyEditorViewModel : ObservableObject
         _editingCopy = copyToEdit;
         _copyService = copyService ?? throw new ArgumentNullException(nameof(copyService));
         Books = books ?? [];
+        // On loan and reserved are set only by loans and reservations; they are listed only
+        // to display the current status of a copy that already has one.
         var statuses = new List<CopyStatus>
         {
             CopyStatus.Available,
-            CopyStatus.OnLoan,
             CopyStatus.UnderRepair,
             CopyStatus.Withdrawn
         };
-        if (copyToEdit?.Status == CopyStatus.Reserved)
-            statuses.Add(CopyStatus.Reserved);
+        if (copyToEdit?.Status is CopyStatus.OnLoan or CopyStatus.Reserved)
+            statuses.Add(copyToEdit.Status);
         Statuses = statuses;
 
         if (copyToEdit is not null)
@@ -55,7 +56,7 @@ public sealed class CopyEditorViewModel : ObservableObject
     public IReadOnlyList<Book> Books { get; }
     public IReadOnlyList<CopyStatus> Statuses { get; }
     public bool IsEditMode => _editingCopy is not null;
-    public bool IsStatusEditable => _editingCopy?.Status != CopyStatus.Reserved;
+    public bool IsStatusEditable => _editingCopy?.Status is not (CopyStatus.OnLoan or CopyStatus.Reserved);
     public string DialogTitle => IsEditMode ? "Edit Copy" : "New Copy";
     public string DialogSubtitle => IsEditMode
         ? "Update the inventory code, location or status."

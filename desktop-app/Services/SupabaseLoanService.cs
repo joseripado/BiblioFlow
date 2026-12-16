@@ -188,6 +188,10 @@ public sealed class SupabaseLoanService : ILoanService, IOverdueLoanCountService
     }
 
     public async Task<IReadOnlyList<BookCopy>> GetAvailableCopiesAsync(
+        CancellationToken cancellationToken = default) =>
+        (await GetLoanableCopiesAsync(cancellationToken)).Copies;
+
+    public async Task<LoanableCopies> GetLoanableCopiesAsync(
         CancellationToken cancellationToken = default)
     {
         EnsureStaff();
@@ -215,10 +219,9 @@ public sealed class SupabaseLoanService : ILoanService, IOverdueLoanCountService
         var booksWithReservations = reservedBooksTask.Result
             .Select(row => ParseId(row.BookId, "reservation book"))
             .ToHashSet();
-        return copiesTask.Result
-            .Select(row => MapCopy(row, null))
-            .Where(copy => !booksWithReservations.Contains(copy.BookId))
-            .ToArray();
+        var available = copiesTask.Result.Select(row => MapCopy(row, null)).ToArray();
+        var loanable = available.Where(copy => !booksWithReservations.Contains(copy.BookId)).ToArray();
+        return new LoanableCopies(loanable, available.Length - loanable.Length);
     }
 
     public async Task<Loan> CreateLoanAsync(

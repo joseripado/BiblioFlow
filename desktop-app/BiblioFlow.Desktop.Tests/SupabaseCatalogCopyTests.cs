@@ -261,9 +261,18 @@ public sealed class SupabaseCatalogCopyTests
                     Assert.EndsWith("/loans", request.RequestUri!.AbsolutePath, StringComparison.Ordinal);
                     return Page("[]", "*/0");
                 case 3:
-                    Assert.Equal(new HttpMethod("PATCH"), request.Method);
-                    Assert.Contains("status=eq.available", DecodeQuery(request.RequestUri!.Query));
-                    return JsonResponse($"[{CopyRowJson(CopyId, BookOneId, "under_repair")}]");
+                    // Copy edits go through update_copy (books locked before copies), never a PATCH.
+                    Assert.Equal(HttpMethod.Post, request.Method);
+                    Assert.EndsWith("/rpc/update_copy", request.RequestUri!.AbsolutePath, StringComparison.Ordinal);
+                    Assert.Contains("book:books(title,isbn)", DecodeQuery(request.RequestUri.Query));
+                    using (var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync()))
+                    {
+                        var root = payload.RootElement;
+                        Assert.Equal(CopyId.ToString("D"), root.GetProperty("p_copy_id").GetString());
+                        Assert.Equal("available", root.GetProperty("p_expected_status").GetString());
+                        Assert.Equal("under_repair", root.GetProperty("p_status").GetString());
+                    }
+                    return JsonResponse(CopyRowJson(CopyId, BookOneId, "under_repair"));
                 case 4:
                     Assert.Equal(HttpMethod.Get, request.Method);
                     return Page($"[{CopyRowJson(CopyId, BookOneId, "under_repair")}]", "0-0/1");
@@ -341,6 +350,84 @@ public sealed class SupabaseCatalogCopyTests
 
         Assert.Contains("does not have permission", exception.Message);
         Assert.DoesNotContain("sensitive database detail", exception.Message);
+    }
+
+    [Fact]
+    public async Task DataClient_RetriesRpcAbortedByDeadlock()
+    {
+        var attempts = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            attempts++;
+            return attempts == 1
+                ? new HttpResponseMessage(HttpStatusCode.Conflict)
+                {
+                    Content = new StringContent(
+                        """{"code":"40P01","message":"deadlock detected"}""",
+                        Encoding.UTF8,
+                        "application/json")
+                }
+                : JsonResponse(CopyRowJson(CopyId, BookOneId, "available"));
+        });
+        var dataClient = CreateDataClient(httpClient);
+
+        await dataClient.InvokeRpcAsync<BookRowTest>("update_copy", new { p_copy_id = CopyId });
+
+        Assert.Equal(2, attempts);
+    }
+
+    [Fact]
+    public async Task DataClient_DoesNotRetryBusinessRuleErrors()
+    {
+        var attempts = 0;
+        using var httpClient = CreateHttpClient(_ =>
+        {
+            attempts++;
+            return new HttpResponseMessage(HttpStatusCode.BadRequest)
+            {
+                Content = new StringContent(
+                    """{"code":"P0001","message":"Copy changed while it was being edited"}""",
+                    Encoding.UTF8,
+                    "application/json")
+            };
+        });
+        await Assert.ThrowsAsync<SupabaseDataException>(() =>
+            CreateDataClient(httpClient).InvokeRpcAsync<BookRowTest>("update_copy", new { p_copy_id = CopyId }));
+
+        Assert.Equal(1, attempts);
+    }
+
+    [Fact]
+    public async Task CopyService_RejectsManualOnLoanStatusWithoutWriting()
+    {
+        var writes = 0;
+        using var httpClient = CreateHttpClient(request =>
+        {
+            if (request.Method != HttpMethod.Get)
+                writes++;
+            return request.RequestUri!.AbsolutePath.EndsWith("/loans", StringComparison.Ordinal)
+                ? Page("[]", "*/0")
+                : Page($"[{CopyRowJson(CopyId, BookOneId, "available")}]", "0-0/1");
+        });
+        var service = new SupabaseCopyService(CreateDataClient(httpClient), AdminUser());
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateCopyAsync(new BookCopy
+        {
+            Id = CopyId,
+            BookId = BookOneId,
+            InventoryCode = "BF-0001-A",
+            Location = "Main Floor",
+            Status = CopyStatus.OnLoan
+        }));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateCopyAsync(new BookCopy
+        {
+            BookId = BookOneId,
+            InventoryCode = "BF-0002-A",
+            Location = "Main Floor",
+            Status = CopyStatus.OnLoan
+        }));
+
+        Assert.Equal(0, writes);
     }
 
     private static SupabaseDataRestClient CreateDataClient(HttpClient httpClient) =>

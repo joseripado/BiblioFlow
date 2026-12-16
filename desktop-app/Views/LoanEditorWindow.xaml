@@ -68,6 +68,9 @@
                 <TextBlock Text="{StaticResource NoAvailableCopies}" Style="{StaticResource CaptionTextStyle}"
                            Margin="0,-8,0,12"
                            Visibility="{Binding HasAvailableCopies, Converter={StaticResource InverseBoolToVisConverter}}" />
+                <TextBlock Text="{Binding HeldForReservationsNotice}" Style="{StaticResource CaptionTextStyle}"
+                           TextWrapping="Wrap" Margin="0,-8,0,12"
+                           Visibility="{Binding HasCopiesHeldForReservations, Converter={StaticResource BoolToVisConverter}}" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />

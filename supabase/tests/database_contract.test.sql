@@ -3,7 +3,7 @@ SET search_path = extensions, public;
 
 BEGIN;
 
-SELECT plan(90);
+SELECT plan(98);
 
 INSERT INTO auth.users (id, email) VALUES
     ('10000000-0000-0000-0000-000000000001', 'staff@example.test'),
@@ -830,6 +830,108 @@ SELECT is(
     'available'::public.copy_status,
     'a released copy remains available when no reservation is waiting'
 );
+
+-- Copies that become available are dispatched to waiting reservations at once, and staff
+-- copy edits go through update_copy() so that books are always locked before copies.
+SELECT ok(
+    NOT has_table_privilege('authenticated', 'public.copies', 'UPDATE'),
+    'authenticated users cannot update copies directly; update_copy() is the only path'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
+SET LOCAL ROLE authenticated;
+INSERT INTO public.copies (id, book_id, inventory_code)
+VALUES (
+    '30000000-0000-0000-0000-000000000005',
+    '20000000-0000-0000-0000-000000000002',
+    'BF-DISPATCH-NEW'
+);
+SELECT throws_ok(
+    $$INSERT INTO public.copies (book_id, inventory_code, status)
+      VALUES ('20000000-0000-0000-0000-000000000002', 'BF-GUARD-ON-LOAN', 'on_loan')$$,
+    'P0001',
+    'Loan and reservation copy statuses are managed by circulation',
+    'staff cannot create a copy that is already on loan'
+);
+RESET ROLE;
+SELECT ok(
+    EXISTS (
+        SELECT 1
+        FROM public.reservations
+        WHERE id = '50000000-0000-0000-0000-000000000002'
+          AND status = 'ready_for_pickup'
+          AND copy_id = '30000000-0000-0000-0000-000000000005'
+    )
+    AND (SELECT status = 'reserved'
+         FROM public.copies
+         WHERE id = '30000000-0000-0000-0000-000000000005'),
+    'a new copy is assigned immediately to the oldest pending reservation of its book'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
+SET LOCAL ROLE authenticated;
+SELECT throws_ok(
+    $$SELECT public.update_copy(
+        '30000000-0000-0000-0000-000000000004', 'available',
+        '20000000-0000-0000-0000-000000000004', 'BF-CANCEL-AVAILABLE', 'general', 'on_loan')$$,
+    'P0001',
+    'Loan and reservation copy statuses are managed by circulation',
+    'update_copy rejects manual changes to on-loan status'
+);
+SELECT throws_ok(
+    $$SELECT public.update_copy(
+        '30000000-0000-0000-0000-000000000004', 'under_repair',
+        '20000000-0000-0000-0000-000000000004', 'BF-CANCEL-AVAILABLE', 'general', 'withdrawn')$$,
+    'P0001',
+    'Copy changed while it was being edited',
+    'update_copy rejects edits based on a stale status'
+);
+SELECT is(
+    (public.update_copy(
+        '30000000-0000-0000-0000-000000000004', 'available',
+        '20000000-0000-0000-0000-000000000004', 'BF-CANCEL-AVAILABLE', 'Repair desk', 'under_repair')).status,
+    'under_repair'::public.copy_status,
+    'staff can send an available copy to repair through update_copy'
+);
+RESET ROLE;
+
+INSERT INTO public.reservations (id, user_id, book_id, requested_at, status)
+VALUES (
+    '50000000-0000-0000-0000-000000000007',
+    '10000000-0000-0000-0000-000000000002',
+    '20000000-0000-0000-0000-000000000004',
+    NOW(),
+    'pending'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
+SET LOCAL ROLE authenticated;
+SELECT public.update_copy(
+    '30000000-0000-0000-0000-000000000004', 'under_repair',
+    '20000000-0000-0000-0000-000000000004', 'BF-CANCEL-AVAILABLE', 'general', 'available');
+RESET ROLE;
+SELECT ok(
+    EXISTS (
+        SELECT 1
+        FROM public.reservations
+        WHERE id = '50000000-0000-0000-0000-000000000007'
+          AND status = 'ready_for_pickup'
+          AND copy_id = '30000000-0000-0000-0000-000000000004'
+    ),
+    'a repaired copy made available is assigned immediately to the waiting reservation'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000003', true);
+SET LOCAL ROLE authenticated;
+SELECT throws_ok(
+    $$SELECT public.update_copy(
+        '30000000-0000-0000-0000-000000000005', 'reserved',
+        '20000000-0000-0000-0000-000000000002', 'BF-DISPATCH-NEW', 'general', 'reserved')$$,
+    '42501',
+    'Only authenticated librarians or admins can update copies',
+    'members cannot update copies'
+);
+RESET ROLE;
 
 SELECT * FROM finish();
 ROLLBACK;

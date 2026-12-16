@@ -11,6 +11,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -18,12 +19,19 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.http.content.TextContent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class LibraryRepositoryTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -51,6 +59,27 @@ class LibraryRepositoryTest {
             "Load profile failed: Your session has expired. Sign in again to continue.",
             (result as OperationResult.Failure).message
         )
+    }
+
+    @Test
+    fun cancellationDuringPendingHttpRequestIsPropagated() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val config = MockEngineConfig().apply {
+            dispatcher = mainDispatcherRule.dispatcher
+            addHandler {
+                requestStarted.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val engine = MockEngine(config)
+        val repository = createRepository(engine, currentUserId = { "member-1" })
+        val request = launch { repository.fetchProfile() }
+
+        runCurrent()
+        assertTrue(requestStarted.isCompleted)
+        request.cancelAndJoin()
+
+        assertTrue(request.isCancelled)
     }
 
     @Test
@@ -275,12 +304,58 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun reservationsReadThePhysicalDisplayColumnsUnderTheCurrentUserFilter() = runTest {
+        lateinit var request: io.ktor.client.request.HttpRequestData
+        val engine = MockEngine { capturedRequest ->
+            request = capturedRequest
+            jsonResponse(
+                """[{"id":"reservation-1","book_id":"book-1","requested_at":"2026-11-01T10:00:00Z","pickup_deadline":null,"status":"pending","borrower_name":"A. Reader","book_title":"The Library"}]"""
+            )
+        }
+
+        val result = createRepository(engine, currentUserId = { "member-1" }).fetchReservations()
+
+        assertTrue(result is OperationResult.Success)
+        val reservation = (result as OperationResult.Success).value.single()
+        assertEquals("A. Reader", reservation.borrowerName)
+        assertEquals("The Library", reservation.bookTitle)
+        assertEquals("eq.member-1", request.url.parameters["user_id"])
+        assertEquals(
+            "id,book_id,requested_at,pickup_deadline,status,borrower_name,book_title",
+            request.url.parameters["select"]
+        )
+    }
+
+    @Test
+    fun sanctionsReadNullableBookTitleAndPhysicalBorrowerColumns() = runTest {
+        lateinit var request: io.ktor.client.request.HttpRequestData
+        val engine = MockEngine { capturedRequest ->
+            request = capturedRequest
+            jsonResponse(
+                """[{"id":"sanction-1","loan_id":"loan-1","start_date":"2026-11-01T10:00:00Z","end_date":"2026-11-03T10:00:00Z","reason":"Late return","status":"active","borrower_name":"A. Reader","book_title":null}]"""
+            )
+        }
+
+        val result = createRepository(engine, currentUserId = { "member-1" }).fetchActiveSanctions()
+
+        assertTrue(result is OperationResult.Success)
+        val sanction = (result as OperationResult.Success).value.single()
+        assertEquals("A. Reader", sanction.borrowerName)
+        assertEquals(null, sanction.bookTitle)
+        assertEquals("eq.member-1", request.url.parameters["user_id"])
+        assertEquals(
+            "id,loan_id,start_date,end_date,reason,status,borrower_name,book_title",
+            request.url.parameters["select"]
+        )
+    }
+
+    @Test
     fun productionReservationUsesTheDeployedRpcParameterAndServerResponse() = runTest {
         lateinit var request: io.ktor.client.request.HttpRequestData
         val engine = MockEngine { capturedRequest ->
             request = capturedRequest
             jsonResponse(
-                """[{"id":"reservation-1","book_id":"book-1","requested_at":"2026-11-30T10:00:00Z","pickup_deadline":null,"status":"pending"}]"""
+                """[{"id":"reservation-1","book_id":"book-1","requested_at":"2026-11-30T10:00:00Z","pickup_deadline":null,"status":"pending","borrower_name":"A. Reader","book_title":"The Library"}]"""
             )
         }
         val book = Book(
@@ -298,7 +373,9 @@ class LibraryRepositoryTest {
             (result as? OperationResult.Failure)?.message ?: "Expected operation to succeed",
             result is OperationResult.Success
         )
-        assertEquals("The Library", (result as OperationResult.Success).value.bookTitle)
+        val reservation = (result as OperationResult.Success).value
+        assertEquals("A. Reader", reservation.borrowerName)
+        assertEquals("The Library", reservation.bookTitle)
         assertEquals("/rest/v1/rpc/create_reservation", request.url.encodedPath)
         assertEquals(HttpMethod.Post, request.method)
         assertTrue((request.body as TextContent).text.contains("\"p_book_id\":\"book-1\""))

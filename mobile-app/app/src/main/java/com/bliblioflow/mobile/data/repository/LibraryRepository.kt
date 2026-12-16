@@ -7,6 +7,7 @@ import com.biblioflow.mobile.data.dto.BookDto
 import com.biblioflow.mobile.data.dto.CategoryDto
 import com.biblioflow.mobile.data.dto.LoanDto
 import com.biblioflow.mobile.data.dto.ReservationDto
+import com.biblioflow.mobile.data.dto.SanctionDto
 import com.biblioflow.mobile.domain.model.Book
 import com.biblioflow.mobile.domain.model.Category
 import com.biblioflow.mobile.domain.model.Dashboard
@@ -212,7 +213,7 @@ class SupabaseLibraryRepository(
             client.postgrest["reservations"]
                 .select(
                     Columns.raw(
-                        "id,book_id,requested_at,pickup_deadline,status,books(title)"
+                        "id,book_id,requested_at,pickup_deadline,status,borrower_name,book_title"
                     )
                 ) {
                     filter { eq("user_id", userId) }
@@ -226,14 +227,26 @@ class SupabaseLibraryRepository(
         capture("Load sanctions") {
             val userId = requireUserId()
             client.postgrest["sanctions"]
-                .select(Columns.list("id", "loan_id", "start_date", "end_date", "reason", "status")) {
+                .select(
+                    Columns.list(
+                        "id",
+                        "loan_id",
+                        "start_date",
+                        "end_date",
+                        "reason",
+                        "status",
+                        "borrower_name",
+                        "book_title"
+                    )
+                ) {
                     filter {
                         eq("user_id", userId)
                         eq("status", SanctionStatus.ACTIVE.name.lowercase())
                     }
                     order("end_date", Order.ASCENDING)
                 }
-                .decodeList()
+                .decodeList<SanctionDto>()
+                .map(SanctionDto::toDomain)
         }
 
     override suspend fun reserve(book: Book): OperationResult<Reservation> =
@@ -253,13 +266,13 @@ class SupabaseLibraryRepository(
                 )) {
                     "The server did not confirm an active reservation."
                 }
-                reservation.copy(bookTitle = book.title)
+                reservation
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
                 if (error.isAmbiguousReservationFailure()) {
                     findActiveReservation(book.id)?.let {
-                        return@capture it.copy(bookTitle = book.title)
+                        return@capture it
                     }
                 }
                 throw error

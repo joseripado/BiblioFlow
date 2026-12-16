@@ -1,5 +1,6 @@
 package com.biblioflow.mobile.presentation.member
 
+import androidx.lifecycle.ViewModelStore
 import com.biblioflow.mobile.domain.model.Book
 import com.biblioflow.mobile.domain.model.Category
 import com.biblioflow.mobile.domain.model.Dashboard
@@ -14,8 +15,10 @@ import com.biblioflow.mobile.domain.result.UiState
 import com.biblioflow.mobile.presentation.MainDispatcherRule
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -162,6 +165,167 @@ class MemberViewModelTest {
             profileGate.complete(Unit)
             advanceUntilIdle()
             assertTrue(viewModel.loansState.value is UiState.Success)
+        }
+
+    @Test
+    fun refreshLoadsCatalogCategoriesAndMemberData() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeLibraryRepository()
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.refresh()
+            advanceUntilIdle()
+
+            assertEquals(1, repository.catalogFetchCalls)
+            assertEquals(1, repository.categoryFetchCalls)
+            assertEquals(1, repository.profileFetchCalls)
+            assertTrue(viewModel.loansState.value is UiState.Success)
+            assertTrue(viewModel.catalogState.value is UiState.Empty)
+            assertTrue(viewModel.categoriesState.value is UiState.Empty)
+        }
+
+    @Test
+    fun twoMemberRefreshRequestsRunOneAfterTheOther() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeLibraryRepository()
+            val firstRequestGate = CompletableDeferred<Unit>()
+            repository.profileGate = firstRequestGate
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.refresh()
+            runCurrent()
+            viewModel.refresh()
+            assertEquals(1, repository.profileFetchCalls)
+
+            firstRequestGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(2, repository.profileFetchCalls)
+            assertTrue(viewModel.loansState.value is UiState.Success)
+            assertEquals(false, viewModel.isMemberDataRefreshing.value)
+        }
+
+    @Test
+    fun manyRapidMemberRefreshesCoalesceIntoOneFollowUpLoad() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeLibraryRepository()
+            val firstRequestGate = CompletableDeferred<Unit>()
+            repository.profileGate = firstRequestGate
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.refresh()
+            runCurrent()
+            repeat(25) { viewModel.refresh() }
+            assertEquals(1, repository.profileFetchCalls)
+
+            firstRequestGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(2, repository.profileFetchCalls)
+            assertTrue(viewModel.loansState.value is UiState.Success)
+        }
+
+    @Test
+    fun networkFailureIsShownAsAnErrorState() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeLibraryRepository().apply {
+                profileRequest = {
+                    OperationResult.Failure("Load profile failed: Network unavailable")
+                }
+            }
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.loadMemberData()
+            advanceUntilIdle()
+
+            assertEquals(
+                UiState.Error("Load profile failed: Network unavailable"),
+                viewModel.loansState.value
+            )
+            assertEquals(false, viewModel.isMemberDataRefreshing.value)
+        }
+
+    @Test
+    fun cancellingPendingMemberLoadDoesNotShowAnError() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeLibraryRepository().apply {
+                profileRequest = { kotlinx.coroutines.awaitCancellation() }
+            }
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.loadMemberData()
+            runCurrent()
+            viewModel.clearMemberData()
+            advanceUntilIdle()
+
+            assertEquals(UiState.Empty, viewModel.loansState.value)
+            assertEquals(false, viewModel.isMemberDataRefreshing.value)
+            assertEquals(1, repository.cancelledProfileFetches)
+        }
+
+    @Test
+    fun responseFromClearedRequestCannotReplaceNewerAccountData() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val oldRequestStarted = CompletableDeferred<Unit>()
+            val oldRequestGate = CompletableDeferred<Unit>()
+            val oldProfile =
+                Profile("member-old", "Old Reader", "old@example.test", "member", "active")
+            val newProfile =
+                Profile("member-new", "New Reader", "new@example.test", "member", "active")
+            val repository = FakeLibraryRepository().apply {
+                profileRequest = { requestNumber ->
+                    if (requestNumber == 1) {
+                        withContext(NonCancellable) {
+                            oldRequestStarted.complete(Unit)
+                            oldRequestGate.await()
+                            OperationResult.Success(oldProfile)
+                        }
+                    } else {
+                        OperationResult.Success(newProfile)
+                    }
+                }
+            }
+            val viewModel = MemberViewModel(repository)
+
+            viewModel.loadMemberData()
+            runCurrent()
+            assertTrue(oldRequestStarted.isCompleted)
+
+            viewModel.clearMemberData()
+            viewModel.loadMemberData()
+            advanceUntilIdle()
+            assertEquals(
+                newProfile,
+                (viewModel.loansState.value as UiState.Success).value.profile
+            )
+
+            oldRequestGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(
+                newProfile,
+                (viewModel.loansState.value as UiState.Success).value.profile
+            )
+        }
+
+    @Test
+    fun viewModelStoreDestructionCancelsPendingMemberRequest() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val repository = FakeLibraryRepository().apply {
+                profileRequest = { kotlinx.coroutines.awaitCancellation() }
+            }
+            val viewModel = MemberViewModel(repository)
+            val store = ViewModelStore().apply { put("member", viewModel) }
+
+            viewModel.loadMemberData()
+            runCurrent()
+            viewModel.loadMemberData()
+            runCurrent()
+            store.clear()
+            advanceUntilIdle()
+
+            assertEquals(1, repository.profileFetchCalls)
+            assertEquals(1, repository.cancelledProfileFetches)
+            assertTrue(viewModel.loansState.value !is UiState.Error)
         }
 
     @Test
@@ -484,6 +648,12 @@ class MemberViewModelTest {
 private class FakeLibraryRepository : LibraryRepository {
     var profileGate: CompletableDeferred<Unit>? = null
     var profileValue = Profile("member-1", "Reader", "reader@example.test", "member", "active")
+    var profileFetchCalls = 0
+    var cancelledProfileFetches = 0
+    var profileRequest: suspend (Int) -> OperationResult<Profile> = {
+        profileGate?.await()
+        OperationResult.Success(profileValue)
+    }
     val reservations = mutableListOf<Reservation>()
     var requestedBookId: String? = null
     var bookResult: OperationResult<Book?> = OperationResult.Success(null)
@@ -496,6 +666,7 @@ private class FakeLibraryRepository : LibraryRepository {
         OperationResult.Failure("not configured")
     var cancelReservationResult: OperationResult<Unit> = OperationResult.Success(Unit)
     var catalogFetchCalls = 0
+    var categoryFetchCalls = 0
     var dashboardFetchCalls = 0
     var reservationsFetchCalls = 0
     var cancelReservationCalls = 0
@@ -504,8 +675,13 @@ private class FakeLibraryRepository : LibraryRepository {
     var reserveCalls = 0
 
     override suspend fun fetchProfile(): OperationResult<Profile> {
-        profileGate?.await()
-        return OperationResult.Success(profileValue)
+        profileFetchCalls += 1
+        return try {
+            profileRequest(profileFetchCalls)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancelledProfileFetches += 1
+            throw cancelled
+        }
     }
 
     override suspend fun updateProfileName(fullName: String): OperationResult<Profile> =
@@ -513,8 +689,10 @@ private class FakeLibraryRepository : LibraryRepository {
             if (result is OperationResult.Success) profileValue = result.value
         }
 
-    override suspend fun fetchCategories(): OperationResult<List<Category>> =
-        OperationResult.Success(emptyList())
+    override suspend fun fetchCategories(): OperationResult<List<Category>> {
+        categoryFetchCalls++
+        return OperationResult.Success(emptyList())
+    }
 
     override suspend fun fetchCatalogPage(
         search: String,

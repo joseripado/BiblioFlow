@@ -13,6 +13,7 @@ import com.biblioflow.mobile.domain.model.Sanction
 import com.biblioflow.mobile.domain.repository.LibraryRepository
 import com.biblioflow.mobile.domain.result.OperationResult
 import com.biblioflow.mobile.domain.result.UiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -102,6 +103,8 @@ class MemberViewModel(
     private var memberDataRequestId = 0L
     private var bookDetailsRequestId = 0L
     private var memberDataJob: Job? = null
+    private var memberDataReloadRequested = false
+    private var categoriesJob: Job? = null
     private var catalogLoadJob: Job? = null
     private val pageSize = 30
 
@@ -133,7 +136,8 @@ class MemberViewModel(
     }
 
     fun loadCategories() {
-        viewModelScope.launch {
+        if (categoriesJob?.isActive == true) return
+        categoriesJob = viewModelScope.launch {
             _categoriesState.value = UiState.Loading
             when (val result = libraryRepository.fetchCategories()) {
                 is OperationResult.Success -> {
@@ -188,12 +192,34 @@ class MemberViewModel(
     }
 
     fun loadMemberData() {
-        memberDataJob?.cancel()
+        if (memberDataJob?.isActive == true) {
+            memberDataReloadRequested = true
+            _isMemberDataRefreshing.value = _loansState.value is UiState.Success
+            return
+        }
+
         val memberGenerationAtRequest = memberGeneration
         val requestId = ++memberDataRequestId
         _isMemberDataRefreshing.value = _loansState.value is UiState.Success
         memberDataJob = viewModelScope.launch {
-            loadLoansAndReservations(memberGenerationAtRequest, requestId)
+            try {
+                loadLoansAndReservations(memberGenerationAtRequest, requestId)
+            } finally {
+                if (requestId == memberDataRequestId) {
+                    memberDataJob = null
+                    if (
+                        memberDataReloadRequested &&
+                        memberGenerationAtRequest == memberGeneration &&
+                        viewModelScope.coroutineContext[Job]?.isActive == true
+                    ) {
+                        memberDataReloadRequested = false
+                        loadMemberData()
+                    } else {
+                        memberDataReloadRequested = false
+                        _isMemberDataRefreshing.value = false
+                    }
+                }
+            }
         }
     }
 
@@ -237,6 +263,7 @@ class MemberViewModel(
         memberGeneration += 1
         memberDataRequestId += 1
         bookDetailsRequestId += 1
+        memberDataReloadRequested = false
         memberDataJob?.cancel()
         memberDataJob = null
         _isMemberDataRefreshing.value = false
@@ -473,9 +500,13 @@ class MemberViewModel(
                 activeSanctions = sanctionsValue
             )
             _loansState.value = UiState.Success(data)
-        } finally {
-            if (requestId == memberDataRequestId) {
-                _isMemberDataRefreshing.value = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (generation == memberGeneration && requestId == memberDataRequestId) {
+                _loansState.value = UiState.Error(
+                    error.message ?: "Couldn't refresh your library data. Try again."
+                )
             }
         }
     }

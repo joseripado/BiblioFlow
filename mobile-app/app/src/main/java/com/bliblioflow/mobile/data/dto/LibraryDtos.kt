@@ -6,6 +6,8 @@ import com.biblioflow.mobile.domain.model.Loan
 import com.biblioflow.mobile.domain.model.LoanStatus
 import com.biblioflow.mobile.domain.model.Reservation
 import com.biblioflow.mobile.domain.model.ReservationStatus
+import com.biblioflow.mobile.domain.model.Sanction
+import com.biblioflow.mobile.domain.model.SanctionStatus
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -88,6 +90,8 @@ internal data class ReservationDto(
     @SerialName("requested_at") val requestedAt: String,
     @SerialName("pickup_deadline") val pickupDeadline: String? = null,
     val status: ReservationStatus,
+    @SerialName("borrower_name") val borrowerName: String = "",
+    @SerialName("book_title") val bookTitle: String? = null,
     @SerialName("books") val book: ReservationBookDto? = null
 ) {
     fun toDomain() = Reservation(
@@ -96,10 +100,34 @@ internal data class ReservationDto(
         requestedAt = requestedAt,
         pickupDeadline = pickupDeadline,
         status = status,
-        bookTitle = book?.title.orEmpty()
+        borrowerName = borrowerName,
+        bookTitle = bookTitle ?: book?.title.orEmpty()
     )
 }
 
 @Serializable
 internal data class ReservationBookDto(val title: String)
+
+@Serializable
+internal data class SanctionDto(
+    val id: String,
+    @SerialName("loan_id") val loanId: String,
+    @SerialName("start_date") val startDate: String,
+    @SerialName("end_date") val endDate: String,
+    val reason: String,
+    val status: SanctionStatus,
+    @SerialName("borrower_name") val borrowerName: String = "",
+    @SerialName("book_title") val bookTitle: String? = null
+) {
+    fun toDomain() = Sanction(
+        id = id,
+        loanId = loanId,
+        startDate = startDate,
+        endDate = endDate,
+        reason = reason,
+        status = status,
+        borrowerName = borrowerName,
+        bookTitle = bookTitle
+    )
+}
 

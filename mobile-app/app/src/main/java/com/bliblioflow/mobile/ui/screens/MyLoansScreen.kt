@@ -200,6 +200,8 @@ private fun MyLibraryContent(
                     ) {
                         Text("Account notice", style = MaterialTheme.typography.titleMedium)
                         data.activeSanctions.forEach { sanction ->
+                            Text("Borrower: ${sanction.borrowerName}")
+                            sanction.bookTitle?.let { Text("Book: $it") }
                             Text(sanction.reason)
                             Text(
                                 "Active until ${formatDate(sanction.endDate)}",
@@ -422,6 +424,9 @@ private fun ReservationCard(
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
+            reservation.borrowerName.takeIf(String::isNotBlank)?.let {
+                Text("Borrower: $it", style = MaterialTheme.typography.bodySmall)
+            }
             Text(
                 when (reservation.status) {
                     ReservationStatus.READY_FOR_PICKUP -> "Ready for pickup"

@@ -218,6 +218,8 @@ private fun HomeContent(
                     ) {
                         Text("Account notice", style = MaterialTheme.typography.titleMedium)
                         data.activeSanctions.forEach { sanction ->
+                            Text("Borrower: ${sanction.borrowerName}")
+                            sanction.bookTitle?.let { Text("Book: $it") }
                             Text(sanction.reason)
                             Text(
                                 "Active until ${formatShortDate(sanction.endDate)}",

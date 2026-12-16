@@ -9,6 +9,7 @@ public sealed class SupabaseCopyService : ICopyService
 {
     private const int RestPageSize = 1000;
     private const int FilterBatchSize = 50;
+    private const int SearchBookLimit = 100;
     private const string CopySelect =
         "id,book_id,inventory_code,location,status,created_at,updated_at,book:books(title,isbn)";
 
@@ -95,7 +96,25 @@ public sealed class SupabaseCopyService : ICopyService
         if (!string.IsNullOrWhiteSpace(query.Location))
             parameters["location"] = $"eq.{QuoteFilterValue(query.Location.Trim())}";
         if (!string.IsNullOrWhiteSpace(query.SearchText))
-            parameters["or"] = BuildCopySearch(query.SearchText.Trim());
+        {
+            // PostgREST cannot reference embedded columns inside an "or" filter, so matching
+            // books are resolved first and copies are then matched by code or by book.
+            var pattern = SupabaseRecordMapping.ContainsPattern(query.SearchText);
+            var matchingBooks = await _dataClient.GetRowsAsync<IdRow>(
+                "books",
+                new Dictionary<string, string>
+                {
+                    ["select"] = "id",
+                    ["or"] = $"(title.ilike.{pattern},isbn.ilike.{pattern})",
+                    ["limit"] = SearchBookLimit.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                },
+                cancellationToken);
+            var bookIds = matchingBooks.Select(row => ParseId(row.Id, "book")).ToArray();
+            if (bookIds.Length > 0)
+                parameters["or"] = $"(inventory_code.ilike.{pattern},book_id.{SupabaseRecordMapping.InList(bookIds)})";
+            else
+                parameters["inventory_code"] = $"ilike.{pattern}";
+        }
 
         var pageSize = Math.Clamp(query.PageSize, 1, RestPageSize);
         var pageResult = await _dataClient.GetPageAsync<CopyRow>(
@@ -407,20 +426,15 @@ public sealed class SupabaseCopyService : ICopyService
     {
         var column = field switch
         {
-            CopySortField.BookTitle => "books(title)",
-            CopySortField.Isbn => "books(isbn)",
+            // The select embeds the book under the alias "book"; ordering must use that alias.
+            CopySortField.BookTitle => "book(title)",
+            CopySortField.Isbn => "book(isbn)",
             CopySortField.Location => "location",
             CopySortField.Status => "status",
             CopySortField.UpdatedAt => "updated_at",
             _ => "inventory_code"
         };
         return $"{column}.{(descending ? "desc" : "asc")}";
-    }
-
-    private static string BuildCopySearch(string term)
-    {
-        var pattern = QuoteFilterValue($"*{EscapeFilterText(term)}*");
-        return $"(inventory_code.ilike.{pattern},books.title.ilike.{pattern},books.isbn.ilike.{pattern})";
     }
 
     private static string QuoteFilterValue(string value) =>

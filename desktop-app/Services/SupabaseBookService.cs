@@ -357,7 +357,8 @@ public sealed class SupabaseBookService : IBookService
         {
             BookSortField.Authors => "authors",
             BookSortField.Isbn => "isbn",
-            BookSortField.CategoryName => "categories(name)",
+            // The select embeds the category under the alias "category"; ordering must use it.
+            BookSortField.CategoryName => "category(name)",
             BookSortField.Publisher => "publisher",
             BookSortField.PublicationYear => "publication_year",
             _ => "title"

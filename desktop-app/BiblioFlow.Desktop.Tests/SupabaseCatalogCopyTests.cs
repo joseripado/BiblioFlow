@@ -199,12 +199,21 @@ public sealed class SupabaseCatalogCopyTests
         {
             AssertAuthenticated(request);
             var query = DecodeQuery(request.RequestUri!.Query);
+            if (request.RequestUri.AbsolutePath.EndsWith("/books", StringComparison.Ordinal))
+            {
+                // Matching books are resolved first: PostgREST cannot filter on embedded
+                // columns inside an "or".
+                Assert.Contains("or=(title.ilike.\"*Clean & Data*\",isbn.ilike.\"*Clean & Data*\")", query);
+                return JsonResponse($"[{{\"id\":\"{BookOneId:D}\"}}]");
+            }
+
             if (request.RequestUri.AbsolutePath.EndsWith("/copies", StringComparison.Ordinal))
             {
                 Assert.Contains("status=eq.available", query);
                 Assert.Contains("location=eq.\"Stacks\\, A\"", query);
-                Assert.Contains("or=", query);
-                Assert.Contains("order=books(title).desc,id.asc", query);
+                Assert.Contains($"or=(inventory_code.ilike.\"*Clean & Data*\",book_id.in.({BookOneId:D}))", query);
+                Assert.DoesNotContain("books.title", query);
+                Assert.Contains("order=book(title).desc,id.asc", query);
                 Assert.Contains("limit=8", query);
                 return Page($"[{CopyRowJson(CopyId, BookOneId, "available")}]", "0-0/1");
             }

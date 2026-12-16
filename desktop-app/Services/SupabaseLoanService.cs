@@ -209,13 +209,15 @@ public sealed class SupabaseLoanService : ILoanService, IOverdueLoanCountService
             new Dictionary<string, string>
             {
                 ["select"] = "book_id",
-                ["status"] = "in.(pending,ready_for_pickup)",
+                // Only reservations still waiting for a copy take priority; a ready_for_pickup
+                // reservation already has its own reserved copy (see create_loan).
+                ["status"] = "eq.pending",
                 ["order"] = "id.asc"
             },
             cancellationToken);
         await Task.WhenAll(copiesTask, reservedBooksTask);
 
-        // create_loan rejects copies whose book has an outstanding reservation.
+        // create_loan rejects copies whose book has a pending reservation.
         var booksWithReservations = reservedBooksTask.Result
             .Select(row => ParseId(row.BookId, "reservation book"))
             .ToHashSet();

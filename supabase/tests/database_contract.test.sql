@@ -3,7 +3,7 @@ SET search_path = extensions, public;
 
 BEGIN;
 
-SELECT plan(98);
+SELECT plan(99);
 
 INSERT INTO auth.users (id, email) VALUES
     ('10000000-0000-0000-0000-000000000001', 'staff@example.test'),
@@ -930,6 +930,27 @@ SELECT throws_ok(
     '42501',
     'Only authenticated librarians or admins can update copies',
     'members cannot update copies'
+);
+RESET ROLE;
+
+-- A ready_for_pickup reservation already has its own copy: extra copies of the same book,
+-- including ones added afterwards, can still be loaned (the failure seen in the demo).
+INSERT INTO public.copies (id, book_id, inventory_code)
+VALUES (
+    '30000000-0000-0000-0000-000000000006',
+    '20000000-0000-0000-0000-000000000004',
+    'BF-EXTRA-COPY'
+);
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
+SET LOCAL ROLE authenticated;
+SELECT is(
+    (public.create_loan(
+        '30000000-0000-0000-0000-000000000006',
+        '10000000-0000-0000-0000-000000000004'
+    )).status,
+    'active'::public.loan_status,
+    'a new copy can be loaned while another copy of its book waits for pickup'
 );
 RESET ROLE;
 

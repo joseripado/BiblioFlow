@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { supabase } from '../lib/supabaseClient'
-import { fetchAvailability } from '../lib/availability'
+import { DaoFactory } from '../lib/dao/DaoFactory'
 import { Link } from 'react-router-dom'
+
+const bookDao = DaoFactory.create('book')
+const categoryDao = DaoFactory.create('category')
 
 export default function Catalogue() {
   const [books, setBooks] = useState([])
@@ -20,19 +22,13 @@ export default function Catalogue() {
   useEffect(() => {
     async function load() {
       try {
-        const [booksRes, catsRes] = await Promise.all([
-          supabase
-            .from('books')
-            .select('id, title, authors, isbn, category_id, language, publication_year')
-            .order('title'),
-          supabase.from('categories').select('id, name').order('name'),
+        const [booksData, catsData] = await Promise.all([
+          bookDao.listCatalogue(),
+          categoryDao.listAll(),
         ])
-        if (booksRes.error || catsRes.error) {
-          throw booksRes.error || catsRes.error
-        }
-        setBooks(booksRes.data)
-        setCategories(catsRes.data)
-        setAvailability(await fetchAvailability(booksRes.data.map((b) => b.id)))
+        setBooks(booksData)
+        setCategories(catsData)
+        setAvailability(await bookDao.fetchAvailability(booksData.map((b) => b.id)))
       } catch (e) {
         setError(e.message)
       }

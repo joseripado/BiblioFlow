@@ -1,8 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { supabase } from '../lib/supabaseClient'
-import { fetchAvailability } from '../lib/availability'
+import { DaoFactory } from '../lib/dao/DaoFactory'
 import { useAuth } from '../lib/AuthContext'
+
+const bookDao = DaoFactory.create('book')
+const categoryDao = DaoFactory.create('category')
+const copyDao = DaoFactory.create('copy')
+const reservationDao = DaoFactory.create('reservation')
 
 const STATUS_LABELS = {
   available: 'Available',
@@ -34,23 +38,14 @@ export default function WorkDetail() {
   useEffect(() => {
     async function load() {
       try {
-        const { data, error } = await supabase
-          .from('books')
-          .select('*')
-          .eq('id', id)
-          .maybeSingle()
-        if (error) throw error
+        const data = await bookDao.findById(id)
         setBook(data)
         if (data) {
-          const avail = await fetchAvailability([data.id])
+          const avail = await bookDao.fetchAvailability([data.id])
           setAvailableCount(avail[data.id] ?? 0)
           if (data.category_id) {
-            const { data: cat } = await supabase
-              .from('categories')
-              .select('name')
-              .eq('id', data.category_id)
-              .maybeSingle()
-            setCategoryName(cat?.name ?? '')
+            // A missing category name must not break the whole page.
+            setCategoryName(await categoryDao.findNameById(data.category_id).catch(() => ''))
           }
         }
       } catch (e) {
@@ -67,12 +62,10 @@ export default function WorkDetail() {
       setCopies([])
       return
     }
-    supabase
-      .from('copies')
-      .select('id, inventory_code, location, status')
-      .eq('book_id', id)
-      .order('inventory_code')
-      .then(({ data }) => setCopies(data ?? []))
+    copyDao
+      .listByBook(id)
+      .then(setCopies)
+      .catch(() => setCopies([]))
   }, [id, isStaff])
 
   useEffect(() => {
@@ -80,25 +73,22 @@ export default function WorkDetail() {
       setMyReservation(null)
       return
     }
-    supabase
-      .from('reservations')
-      .select('id, status, pickup_deadline')
-      .eq('user_id', session.user.id)
-      .eq('book_id', id)
-      .in('status', ['pending', 'ready_for_pickup'])
-      .maybeSingle()
-      .then(({ data }) => setMyReservation(data ?? null))
+    reservationDao
+      .findActiveByUserAndBook(session.user.id, id)
+      .then((row) => setMyReservation(row ?? null))
+      .catch(() => setMyReservation(null))
   }, [id, isMember, session])
 
   async function handleReserve() {
     setReserving(true)
     setReserveError(null)
     setReserveMsg(null)
-    const { error } = await supabase.rpc('create_reservation', { p_book_id: id })
-    if (error) setReserveError(error.message)
-    else {
+    try {
+      await reservationDao.create(id)
       setReserveMsg('Reservation created. You can follow it in My account.')
       setMyReservation({ status: 'pending' })
+    } catch (e) {
+      setReserveError(e.message)
     }
     setReserving(false)
   }

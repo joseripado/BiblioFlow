@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { DaoFactory } from './dao/DaoFactory'
+
+const profileDao = DaoFactory.create('profile')
 
 const AuthContext = createContext(null)
 
@@ -23,14 +26,10 @@ export function AuthProvider({ children }) {
 
   const userId = session?.user?.id ?? null
 
-  const loadProfile = useCallback(async (id) => {
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, full_name, email, role, status')
-      .eq('id', id)
-      .maybeSingle()
-    return data
-  }, [])
+  const loadProfile = useCallback(
+    (id) => profileDao.findById(id).catch(() => null),
+    []
+  )
 
   // 2) Whenever the user changes, load their profile (role + status).
   //    This runs outside onAuthStateChange on purpose: awaiting Supabase calls

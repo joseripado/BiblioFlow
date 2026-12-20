@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { supabase } from '../lib/supabaseClient'
+import { DaoFactory } from '../lib/dao/DaoFactory'
 import { useAuth } from '../lib/AuthContext'
+
+const dashboardDao = DaoFactory.create('dashboard')
+const loanDao = DaoFactory.create('loan')
+const reservationDao = DaoFactory.create('reservation')
+const sanctionDao = DaoFactory.create('sanction')
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString() : '—')
 
@@ -26,29 +31,26 @@ export default function MyAccount() {
   const [busyId, setBusyId] = useState(null)
 
   const load = useCallback(async () => {
-    const [dash, loansRes, resRes, sanRes] = await Promise.all([
-      supabase.rpc('get_user_dashboard'),
-      supabase.rpc('get_member_loans'),
-      supabase
-        .from('reservations')
-        .select('id, status, requested_at, pickup_deadline, book_id, books(title)')
-        .eq('user_id', userId)
-        .in('status', ['pending', 'ready_for_pickup'])
-        .order('requested_at'),
-      supabase
-        .from('sanctions')
-        .select('id, start_date, end_date, reason, status')
-        .eq('user_id', userId)
-        .order('start_date', { ascending: false }),
+    // allSettled: each section succeeds or fails on its own.
+    const [dash, loansRes, resRes, sanRes] = await Promise.allSettled([
+      dashboardDao.getSummary(),
+      loanDao.listMine(),
+      reservationDao.listActiveByUser(userId),
+      sanctionDao.listByUser(userId),
     ])
-    setSummary(dash.data?.[0] ?? null)
-    setLoans(loansRes.data ?? [])
-    setReservations(resRes.data ?? [])
-    setSanctions(sanRes.data ?? [])
+    const valueOf = (result, fallback) =>
+      result.status === 'fulfilled' ? result.value : fallback
+    const messageOf = (result) =>
+      result.status === 'rejected' ? (result.reason?.message ?? String(result.reason)) : undefined
+
+    setSummary(valueOf(dash, null))
+    setLoans(valueOf(loansRes, []))
+    setReservations(valueOf(resRes, []))
+    setSanctions(valueOf(sanRes, []))
     setErrors({
-      loans: loansRes.error?.message,
-      reservations: resRes.error?.message,
-      sanctions: sanRes.error?.message,
+      loans: messageOf(loansRes),
+      reservations: messageOf(resRes),
+      sanctions: messageOf(sanRes),
     })
     setLoading(false)
   }, [userId])
@@ -57,11 +59,15 @@ export default function MyAccount() {
     load()
   }, [load])
 
-  async function runAction(id, rpcName, args, okMessage) {
+  async function runAction(id, action, okMessage) {
     setBusyId(id)
     setActionMsg(null)
-    const { error } = await supabase.rpc(rpcName, args)
-    setActionMsg(error ? { type: 'error', text: error.message } : { type: 'ok', text: okMessage })
+    try {
+      await action()
+      setActionMsg({ type: 'ok', text: okMessage })
+    } catch (e) {
+      setActionMsg({ type: 'error', text: e.message })
+    }
     setBusyId(null)
     await load()
   }
@@ -126,7 +132,7 @@ export default function MyAccount() {
                       <button
                         disabled={busyId === l.id}
                         onClick={() =>
-                          runAction(l.id, 'renew_loan', { p_loan_id: l.id }, 'Loan renewed.')
+                          runAction(l.id, () => loanDao.renew(l.id), 'Loan renewed.')
                         }
                       >
                         Renew
@@ -167,8 +173,7 @@ export default function MyAccount() {
                     onClick={() =>
                       runAction(
                         r.id,
-                        'cancel_reservation',
-                        { p_reservation_id: r.id },
+                        () => reservationDao.cancel(r.id),
                         'Reservation cancelled.'
                       )
                     }

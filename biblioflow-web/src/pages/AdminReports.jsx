@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { supabase } from '../lib/supabaseClient'
+import { DaoFactory } from '../lib/dao/DaoFactory'
+
+const loanDao = DaoFactory.create('loan')
 
 const PERIODS = [
   { value: '30', label: 'Last 30 days' },
@@ -38,13 +40,11 @@ export default function AdminReports() {
   useEffect(() => {
     async function load() {
       // Staff can read all loans, copies and profiles through RLS.
-      const { data, error } = await supabase
-        .from('loans')
-        .select('id, loan_date, due_date, return_date, status, copies(book_id, books(title)), profiles(full_name)')
-        .order('loan_date', { ascending: false })
-        .limit(5000)
-      if (error) setError(error.message)
-      else setLoans(data)
+      try {
+        setLoans(await loanDao.listForReports(5000))
+      } catch (e) {
+        setError(e.message)
+      }
       setLoading(false)
     }
     load()

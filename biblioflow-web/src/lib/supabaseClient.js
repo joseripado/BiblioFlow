@@ -7,7 +7,7 @@ import { createClient } from '@supabase/supabase-js'
  * client would split that state, so the constructor refuses a second instance
  * and every caller goes through SupabaseConnection.getInstance().
  */
-class SupabaseConnection {
+export class SupabaseConnection {
   static #instance = null
   #client
 

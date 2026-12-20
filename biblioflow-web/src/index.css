@@ -54,3 +54,22 @@ body { margin: 0; font-family: system-ui, sans-serif; background: #f6f7f9; color
 .bar-track { background: #e4e7eb; border-radius: 4px; height: 16px; display: block; }
 .bar-fill { background: #1f3a5f; border-radius: 4px; height: 16px; display: block; }
 .bar-value { text-align: right; font-weight: 600; }
+
+/* ---- Loans dashboard (four columns) and profile ---- */
+.board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: start; }
+.board-col { background: #fff; border: 1px solid #d9dee5; border-radius: 8px; padding: 10px 12px; }
+.board-col h3 { margin: 0 0 8px; font-size: 1rem; display: flex; justify-content: space-between; }
+.board-col .count { background: #e4e7eb; border-radius: 12px; padding: 0 8px; font-size: 0.85rem; }
+.board-col ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.loan-card { display: grid; gap: 2px; border: 1px solid #e4e7eb; border-radius: 6px; padding: 8px; font-size: 0.9rem; }
+.loan-card button { justify-self: start; margin-top: 4px; }
+.board-dueSoon { border-top: 3px solid #f0b429; }
+.board-overdue { border-top: 3px solid #b42318; }
+.board-active { border-top: 3px solid #1a7f4b; }
+.board-returned { border-top: 3px solid #7b8794; }
+@media (max-width: 900px) { .board { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .board { grid-template-columns: 1fr; } }
+.profile-box { max-width: 420px; margin: 0 auto; background: #fff; border: 1px solid #d9dee5; border-radius: 8px; padding: 16px 24px; }
+.profile-box form { display: grid; gap: 12px; margin-top: 16px; }
+.profile-box label { display: grid; gap: 4px; font-weight: 600; }
+.profile-box input { padding: 8px; font-weight: 400; }

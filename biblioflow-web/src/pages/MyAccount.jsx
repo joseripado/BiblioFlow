@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { DaoFactory } from '../lib/dao/DaoFactory'
 import { useAuth } from '../lib/AuthContext'
+import LoanBoard from '../components/LoanBoard'
 
 const dashboardDao = DaoFactory.create('dashboard')
 const loanDao = DaoFactory.create('loan')
@@ -10,12 +11,7 @@ const sanctionDao = DaoFactory.create('sanction')
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleDateString() : '—')
 
-const LOAN_LABELS = { active: 'Active', overdue: 'Overdue', returned: 'Returned' }
 const RES_LABELS = { pending: 'In queue', ready_for_pickup: 'Ready for pick-up' }
-
-function daysUntil(iso) {
-  return Math.ceil((new Date(iso) - new Date()) / 86400000)
-}
 
 export default function MyAccount() {
   const { session, profile } = useAuth()
@@ -74,7 +70,6 @@ export default function MyAccount() {
 
   if (loading) return <p>Loading your account…</p>
 
-  const currentLoans = loans.filter((l) => l.status !== 'returned')
   const history = loans.filter((l) => l.status === 'returned')
   const activeSanctions = sanctions.filter((s) => s.status === 'active')
 
@@ -103,47 +98,15 @@ export default function MyAccount() {
 
       {actionMsg && <p className={actionMsg.type === 'ok' ? 'ok' : 'error'}>{actionMsg.text}</p>}
 
-      <h2>Current loans</h2>
+      <h2>Loans</h2>
       {errors.loans ? (
         <p className="error">Could not load loans: {errors.loans}</p>
-      ) : currentLoans.length === 0 ? (
-        <p>You have no current loans.</p>
       ) : (
-        <table className="copies-table">
-          <thead>
-            <tr><th>Work</th><th>Due date</th><th>Status</th><th>Renewals</th><th /></tr>
-          </thead>
-          <tbody>
-            {currentLoans.map((l) => {
-              const left = daysUntil(l.due_date)
-              const soon = l.status === 'active' && left <= 2
-              return (
-                <tr key={l.id}>
-                  <td>{l.book_title}</td>
-                  <td>{fmt(l.due_date)}</td>
-                  <td>
-                    <span className={`badge badge-loan-${soon ? 'soon' : l.status}`}>
-                      {soon ? 'Due soon' : LOAN_LABELS[l.status] ?? l.status}
-                    </span>
-                  </td>
-                  <td>{l.renewals_count}</td>
-                  <td>
-                    {l.status === 'active' && (
-                      <button
-                        disabled={busyId === l.id}
-                        onClick={() =>
-                          runAction(l.id, () => loanDao.renew(l.id), 'Loan renewed.')
-                        }
-                      >
-                        Renew
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
+        <LoanBoard
+          loans={loans}
+          busyId={busyId}
+          onRenew={(l) => runAction(l.id, () => loanDao.renew(l.id), 'Loan renewed.')}
+        />
       )}
 
       <h2>Reservations</h2>

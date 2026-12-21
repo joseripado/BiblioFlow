@@ -8,7 +8,8 @@ namespace BiblioFlow.Desktop.Services;
 
 /// <summary>
 /// Reads profiles through PostgREST (RLS: own row, or every row for active staff)
-/// and changes roles only through the set_profile_role RPC (active admins only).
+/// and changes roles only through the set_profile_role RPC (admins: any role;
+/// librarians: member <-> librarian only, see <see cref="RoleChangePolicy"/>).
 /// New members are registered through Supabase Auth sign-up; the auth trigger creates
 /// their profile with the member role. Deletion and status changes are not exposed.
 /// </summary>
@@ -39,14 +40,11 @@ public sealed class SupabaseMemberService : IMemberService
         }
     }
 
-    public bool CanChangeRoles
-    {
-        get
-        {
-            var current = _userSessionService.GetCurrentOperator();
-            return current.Status == ProfileStatus.Active && current.RoleLabel == "Admin";
-        }
-    }
+    public bool CanChangeRoles =>
+        RoleChangePolicy.CanChangeAnyRole(_userSessionService.GetCurrentOperator());
+
+    public IReadOnlyList<ProfileRole> GetAssignableRoles(MemberProfile member) =>
+        RoleChangePolicy.GetAssignableRoles(_userSessionService.GetCurrentOperator(), member);
 
     public bool CanCreateMembers => CanViewMemberDirectory;
 
@@ -136,8 +134,7 @@ public sealed class SupabaseMemberService : IMemberService
             throw new ArgumentOutOfRangeException(nameof(role), "Select a valid member role.");
         if (id == Guid.Empty)
             throw new ArgumentException("A valid member ID is required.", nameof(id));
-        if (!CanChangeRoles)
-            throw new UnauthorizedAccessException("Only an active administrator can change member roles.");
+        RoleChangePolicy.EnsureCanAssign(_userSessionService.GetCurrentOperator(), id, role);
 
         try
         {
@@ -182,11 +179,19 @@ public sealed class SupabaseMemberService : IMemberService
 
     private static Exception MapRoleChangeException(SupabaseDataException exception)
     {
+        switch (exception.DatabaseMessage)
+        {
+            case "Librarians can only switch members and librarians":
+                return new UnauthorizedAccessException(RoleChangePolicy.LibrarianScopeMessage, exception);
+            case "You cannot change your own role":
+                return new InvalidOperationException("You cannot change your own role.", exception);
+        }
+
         if (exception.ErrorCode == "42501" ||
             exception.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
         {
             return new UnauthorizedAccessException(
-                "Only an active administrator can change member roles.",
+                "Only active library staff can change member roles.",
                 exception);
         }
 

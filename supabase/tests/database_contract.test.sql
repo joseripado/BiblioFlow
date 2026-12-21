@@ -3,7 +3,7 @@ SET search_path = extensions, public;
 
 BEGIN;
 
-SELECT plan(99);
+SELECT plan(104);
 
 INSERT INTO auth.users (id, email) VALUES
     ('10000000-0000-0000-0000-000000000001', 'staff@example.test'),
@@ -315,7 +315,7 @@ SELECT is(
 SELECT throws_ok(
     'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000003'', ''admin''::public.profile_role)',
     '42501',
-    'Only an active admin can change profile roles',
+    'Librarians can only switch members and librarians',
     'a librarian cannot promote a user to admin'
 );
 SELECT is(
@@ -951,6 +951,42 @@ SELECT is(
     )).status,
     'active'::public.loan_status,
     'a new copy can be loaned while another copy of its book waits for pickup'
+);
+RESET ROLE;
+
+-- Librarians can switch profiles between member and librarian, but never touch admins,
+-- assign the admin role or change their own role.
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000001', true);
+SET LOCAL ROLE authenticated;
+SELECT lives_ok(
+    'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000003'', ''librarian''::public.profile_role)',
+    'a librarian can make a member a librarian'
+);
+SELECT lives_ok(
+    'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000003'', ''member''::public.profile_role)',
+    'a librarian can make a librarian a member'
+);
+SELECT throws_ok(
+    'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000005'', ''librarian''::public.profile_role)',
+    '42501',
+    'Librarians can only switch members and librarians',
+    'a librarian cannot change the role of an admin'
+);
+SELECT throws_ok(
+    'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000001'', ''member''::public.profile_role)',
+    'P0001',
+    'You cannot change your own role',
+    'a librarian cannot change their own role'
+);
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub', '10000000-0000-0000-0000-000000000002', true);
+SET LOCAL ROLE authenticated;
+SELECT throws_ok(
+    'SELECT public.set_profile_role(''10000000-0000-0000-0000-000000000003'', ''librarian''::public.profile_role)',
+    '42501',
+    'Only active library staff can change profile roles',
+    'a member cannot change roles'
 );
 RESET ROLE;
 

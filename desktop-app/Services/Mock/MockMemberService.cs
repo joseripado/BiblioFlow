@@ -27,16 +27,11 @@ public sealed class MockMemberService : IMemberService
         }
     }
 
-    public bool CanChangeRoles
-    {
-        get
-        {
-            var operatorProfile = _userSessionService.GetCurrentOperator();
-            return operatorProfile.Status == ProfileStatus.Active &&
-                   (IsRole(operatorProfile.RoleLabel, "Admin") ||
-                    IsRole(operatorProfile.RoleLabel, "Administrator"));
-        }
-    }
+    public bool CanChangeRoles =>
+        RoleChangePolicy.CanChangeAnyRole(_userSessionService.GetCurrentOperator());
+
+    public IReadOnlyList<ProfileRole> GetAssignableRoles(MemberProfile member) =>
+        RoleChangePolicy.GetAssignableRoles(_userSessionService.GetCurrentOperator(), member);
 
     public bool CanCreateMembers => CanViewMemberDirectory;
 
@@ -152,8 +147,8 @@ public sealed class MockMemberService : IMemberService
         cancellationToken.ThrowIfCancellationRequested();
         if (!Enum.IsDefined(role))
             throw new ArgumentOutOfRangeException(nameof(role), "Select a valid member role.");
-        if (!CanChangeRoles)
-            throw new UnauthorizedAccessException("Only an active administrator can change member roles.");
+        var operatorSession = _userSessionService.GetCurrentOperator();
+        RoleChangePolicy.EnsureCanAssign(operatorSession, id, role);
 
         lock (_sync)
         {
@@ -162,6 +157,8 @@ public sealed class MockMemberService : IMemberService
                 throw new KeyNotFoundException("The selected member could not be found.");
 
             var current = _members[index];
+            if (!RoleChangePolicy.GetAssignableRoles(operatorSession, current).Contains(role))
+                throw new UnauthorizedAccessException(RoleChangePolicy.LibrarianScopeMessage);
             if ((role is ProfileRole.Librarian or ProfileRole.Admin) &&
                 current.Status != ProfileStatus.Active)
             {

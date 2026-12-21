@@ -1,3 +1,4 @@
+using BiblioFlow.Desktop.Dao;
 using System.Globalization;
 using BiblioFlow.Desktop.Models;
 using BiblioFlow.Desktop.Services.Interfaces;
@@ -20,7 +21,7 @@ public sealed class SupabaseDashboardService : IDashboardService
     private const int DueSoonDays = 3;
     private const int ExpiringReservationHours = 24;
     private const string RecentLoanSelect =
-        SupabaseLoanService.LoanColumns +
+        SupabaseLoanDao.LoanColumns +
         ",profiles(" + ProfileColumns + "),copies(" + CopyColumns + ",books(id,title,isbn,authors))";
 
     private readonly SupabaseDataRestClient _dataClient;
@@ -87,7 +88,7 @@ public sealed class SupabaseDashboardService : IDashboardService
                 ("and", $"(pickup_deadline.gt.{quotedNow},pickup_deadline.lte.{expiringLimit})")
             ],
             cancellationToken);
-        var recentLoans = _dataClient.GetRowsAsync<SupabaseLoanService.LoanRow>(
+        var recentLoans = _dataClient.GetRowsAsync<SupabaseLoanDao.LoanRow>(
             "loans",
             new Dictionary<string, string>
             {
@@ -140,9 +141,9 @@ public sealed class SupabaseDashboardService : IDashboardService
         return page.TotalCount;
     }
 
-    private static RecentLoanItem MapRecentLoan(SupabaseLoanService.LoanRow row, DateTimeOffset now)
+    private static RecentLoanItem MapRecentLoan(SupabaseLoanDao.LoanRow row, DateTimeOffset now)
     {
-        var loan = SupabaseLoanService.MapLoan(row, now);
+        var loan = SupabaseLoanDao.MapLoan(row, now);
         var member = MapProfile(row.Member);
         var copy = MapCopy(row.Copy, null);
         var status = loan.Status switch

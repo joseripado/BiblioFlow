@@ -12,6 +12,7 @@ public sealed class MemberDetailsViewModel : ObservableObject
     private readonly IUserFacingErrorReporter _errorReporter;
     private MemberProfile _member = null!;
     private ProfileRole _selectedRole;
+    private IReadOnlyList<ProfileRole> _roles = [];
     private bool _isLoading;
     private bool _isSaving;
     private bool _isFeedbackError;
@@ -50,9 +51,20 @@ public sealed class MemberDetailsViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<ProfileRole> Roles { get; } =
-        [ProfileRole.Member, ProfileRole.Librarian, ProfileRole.Admin];
-    public bool CanChangeRoles => _memberService.CanChangeRoles;
+    /// <summary>Roles the operator may give this member; empty when it is read-only.</summary>
+    public IReadOnlyList<ProfileRole> Roles
+    {
+        get => _roles;
+        private set
+        {
+            if (SetProperty(ref _roles, value))
+            {
+                OnPropertyChanged(nameof(CanChangeRoles));
+                OnPropertyChanged(nameof(CanSaveRole));
+            }
+        }
+    }
+    public bool CanChangeRoles => Roles.Count > 0;
     public bool CanSaveRole =>
         CanChangeRoles && !_isLoading && !_isSaving && _member is not null &&
         SelectedRole != Member.Role;
@@ -104,6 +116,7 @@ public sealed class MemberDetailsViewModel : ObservableObject
         try
         {
             Member = await _memberService.GetMemberByIdAsync(member.Id) ?? member;
+            Roles = _memberService.GetAssignableRoles(Member);
             SelectedRole = Member.Role;
         }
         catch (Exception ex)
@@ -112,6 +125,7 @@ public sealed class MemberDetailsViewModel : ObservableObject
             IsFeedbackError = true;
             FeedbackMessage = "Could not load the latest member details.";
             Member = member;
+            Roles = _memberService.GetAssignableRoles(member);
             SelectedRole = member.Role;
         }
         finally
@@ -131,6 +145,8 @@ public sealed class MemberDetailsViewModel : ObservableObject
         try
         {
             Member = await _memberService.SetMemberRoleAsync(Member.Id, SelectedRole);
+            Roles = _memberService.GetAssignableRoles(Member);
+            SelectedRole = Member.Role;
             RoleChanged = true;
             FeedbackMessage = "Member role updated successfully.";
         }
@@ -140,7 +156,7 @@ public sealed class MemberDetailsViewModel : ObservableObject
             IsFeedbackError = true;
             FeedbackMessage = ex switch
             {
-                UnauthorizedAccessException => "You do not have permission to change member roles.",
+                UnauthorizedAccessException => ex.Message,
                 KeyNotFoundException => "This member could not be found.",
                 InvalidOperationException => ex.Message,
                 ArgumentException => "Select a valid member role.",

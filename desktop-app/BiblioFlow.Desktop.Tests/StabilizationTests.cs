@@ -526,13 +526,23 @@ public sealed class StabilizationTests
         Assert.Equal(ProfileRole.Librarian, updated.Role);
         Assert.Equal(originalStatus, updated.Status);
 
+        // Librarians switch other profiles between member and librarian, never admin.
         var librarianService = new MockMemberService(new TestUserSessionService("Librarian"));
         Assert.True(librarianService.CanViewMemberDirectory);
-        Assert.False(librarianService.CanChangeRoles);
-        var nonAdminTarget = (await librarianService.GetMembersAsync(new MemberQuery { PageSize = 100 }))
-            .Items.First(member => member.Role == ProfileRole.Member);
+        Assert.True(librarianService.CanChangeRoles);
+        var librarianDirectory = (await librarianService.GetMembersAsync(new MemberQuery { PageSize = 100 })).Items;
+        var nonAdminTarget = librarianDirectory.First(member =>
+            member.Role == ProfileRole.Member && member.Status == ProfileStatus.Active);
+        Assert.Equal(ProfileRole.Librarian,
+            (await librarianService.SetMemberRoleAsync(nonAdminTarget.Id, ProfileRole.Librarian)).Role);
+        Assert.Equal(ProfileRole.Member,
+            (await librarianService.SetMemberRoleAsync(nonAdminTarget.Id, ProfileRole.Member)).Role);
         await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
-            librarianService.SetMemberRoleAsync(nonAdminTarget.Id, ProfileRole.Librarian));
+            librarianService.SetMemberRoleAsync(nonAdminTarget.Id, ProfileRole.Admin));
+        var adminTarget = librarianDirectory.First(member => member.Role == ProfileRole.Admin);
+        Assert.Empty(librarianService.GetAssignableRoles(adminTarget));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            librarianService.SetMemberRoleAsync(adminTarget.Id, ProfileRole.Member));
 
         var nonStaffService = new MockMemberService(new TestUserSessionService("Member"));
         Assert.False(nonStaffService.CanViewMemberDirectory);
@@ -557,6 +567,27 @@ public sealed class StabilizationTests
         })).Items[0];
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             adminService.SetMemberRoleAsync(sanctioned.Id, ProfileRole.Admin));
+    }
+
+    [Fact]
+    public async Task MemberDetailsViewModel_LibrarianSeesOnlyMemberAndLibrarianAndCannotEditAdmins()
+    {
+        var service = new MockMemberService(new TestUserSessionService("Librarian"));
+        var directory = (await service.GetMembersAsync(new MemberQuery { PageSize = 100 })).Items;
+
+        var memberViewModel = new MemberDetailsViewModel(service, new TestErrorReporter());
+        await memberViewModel.InitializeAsync(directory.First(item =>
+            item.Role == ProfileRole.Member && item.Status == ProfileStatus.Active));
+        Assert.True(memberViewModel.CanChangeRoles);
+        Assert.Equal([ProfileRole.Member, ProfileRole.Librarian], memberViewModel.Roles);
+        memberViewModel.SelectedRole = ProfileRole.Librarian;
+        await memberViewModel.SaveRoleAsync();
+        Assert.Equal(ProfileRole.Librarian, memberViewModel.Member.Role);
+
+        var adminViewModel = new MemberDetailsViewModel(service, new TestErrorReporter());
+        await adminViewModel.InitializeAsync(directory.First(item => item.Role == ProfileRole.Admin));
+        Assert.False(adminViewModel.CanChangeRoles);
+        Assert.False(adminViewModel.CanSaveRole);
     }
 
     [Fact]

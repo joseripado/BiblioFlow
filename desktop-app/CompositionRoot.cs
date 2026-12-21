@@ -1,6 +1,7 @@
 using System.Net.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using BiblioFlow.Desktop.Dao;
 using BiblioFlow.Desktop.Services;
 using BiblioFlow.Desktop.Services.Interfaces;
 using BiblioFlow.Desktop.Services.Mock;
@@ -77,12 +78,23 @@ public static class CompositionRoot
                 provider => provider.GetRequiredService<AuthenticatedUserSessionService>());
             services.AddSingleton<IAuthenticationService, SupabaseAuthenticationService>();
             services.AddSingleton<SupabaseDataRestClient>();
-            services.AddSingleton<SupabaseBookService>();
-            services.AddSingleton<SupabaseCopyService>();
+            // FACTORY pattern: the DAOs are built by DaoFactory, and each Supabase service
+            // receives the DAO it needs.
+            services.AddSingleton<IDaoFactory>(
+                provider => new DaoFactory(provider.GetRequiredService<SupabaseDataRestClient>()));
+            services.AddSingleton(provider => new SupabaseBookService(
+                provider.GetRequiredService<IDaoFactory>().CreateBookDao(),
+                provider.GetRequiredService<IUserSessionService>()));
+            services.AddSingleton(provider => new SupabaseCopyService(
+                provider.GetRequiredService<IDaoFactory>().CreateCopyDao(),
+                provider.GetRequiredService<IUserSessionService>()));
             // Every screen uses its Supabase service. The shared mock registrations of the
             // service interfaces remain only so mock-mode services can still be resolved.
             services.AddSingleton<SupabaseMemberService>();
-            services.AddSingleton<SupabaseLoanService>();
+            services.AddSingleton(provider => new SupabaseLoanService(
+                provider.GetRequiredService<IDaoFactory>().CreateLoanDao(),
+                provider.GetRequiredService<IUserSessionService>(),
+                provider.GetRequiredService<TimeProvider>()));
             services.AddSingleton<IOverdueLoanCountService>(
                 provider => provider.GetRequiredService<SupabaseLoanService>());
             services.AddSingleton<SupabaseReservationService>();

@@ -126,10 +126,10 @@ public sealed class SupabaseMemberSettingsTests
     }
 
     [Theory]
-    [InlineData("Librarian", ProfileStatus.Active)]
     [InlineData("Member", ProfileStatus.Active)]
     [InlineData("Admin", ProfileStatus.Sanctioned)]
-    public async Task SetMemberRole_RequiresActiveAdminBeforeCallingRpc(string role, ProfileStatus status)
+    [InlineData("Librarian", ProfileStatus.Sanctioned)]
+    public async Task SetMemberRole_RequiresActiveStaffBeforeCallingRpc(string role, ProfileStatus status)
     {
         var calls = 0;
         using var httpClient = CreateHttpClient(_ =>
@@ -145,11 +145,54 @@ public sealed class SupabaseMemberSettingsTests
         Assert.Equal(0, calls);
     }
 
+    [Fact]
+    public async Task Librarian_CanOnlySwitchOtherProfilesBetweenMemberAndLibrarian()
+    {
+        var requests = new List<(HttpMethod Method, string Path, string? Body)>();
+        using var httpClient = CreateHttpClient(async request =>
+        {
+            var body = request.Content is null ? null : await request.Content.ReadAsStringAsync();
+            requests.Add((request.Method, request.RequestUri!.AbsolutePath, body));
+            return request.Method == HttpMethod.Post
+                ? new HttpResponseMessage(HttpStatusCode.NoContent)
+                : JsonResponse($"[{ProfileJson(MemberId, "Ana", "librarian", "active")}]");
+        });
+        var service = new SupabaseMemberService(CreateDataClient(httpClient), Session("Librarian"));
+        MemberProfile Profile(Guid id, ProfileRole role) => new()
+        {
+            Id = id,
+            FullName = "Someone",
+            Role = role,
+            Status = ProfileStatus.Active
+        };
+
+        Assert.True(service.CanChangeRoles);
+        Assert.Equal(
+            [ProfileRole.Member, ProfileRole.Librarian],
+            service.GetAssignableRoles(Profile(MemberId, ProfileRole.Member)));
+        Assert.Empty(service.GetAssignableRoles(Profile(MemberId, ProfileRole.Admin)));
+        Assert.Empty(service.GetAssignableRoles(Profile(CurrentUserId, ProfileRole.Librarian)));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            service.SetMemberRoleAsync(MemberId, ProfileRole.Admin));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SetMemberRoleAsync(CurrentUserId, ProfileRole.Member));
+        Assert.Empty(requests);
+
+        var updated = await service.SetMemberRoleAsync(MemberId, ProfileRole.Librarian);
+
+        Assert.Equal(ProfileRole.Librarian, updated.Role);
+        Assert.EndsWith("/rest/v1/rpc/set_profile_role", requests[0].Path, StringComparison.Ordinal);
+        Assert.Contains("\"p_role\":\"librarian\"", requests[0].Body);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, "P0001", "At least one active admin must remain", typeof(InvalidOperationException), "At least one active administrator must remain.")]
     [InlineData(HttpStatusCode.BadRequest, "P0001", "Only active profiles can be assigned a staff role", typeof(InvalidOperationException), "Staff roles can only be assigned to active members.")]
     [InlineData(HttpStatusCode.BadRequest, "P0001", "Profile not found", typeof(KeyNotFoundException), "The selected member could not be found.")]
-    [InlineData(HttpStatusCode.Forbidden, "42501", "Only an active admin can change profile roles", typeof(UnauthorizedAccessException), "Only an active administrator can change member roles.")]
+    [InlineData(HttpStatusCode.Forbidden, "42501", "Only active library staff can change profile roles", typeof(UnauthorizedAccessException), "Only active library staff can change member roles.")]
+    [InlineData(HttpStatusCode.Forbidden, "42501", "Librarians can only switch members and librarians", typeof(UnauthorizedAccessException), "Librarians can only change roles between member and librarian.")]
+    [InlineData(HttpStatusCode.BadRequest, "P0001", "You cannot change your own role", typeof(InvalidOperationException), "You cannot change your own role.")]
     public async Task SetMemberRole_MapsRpcBusinessRuleErrors(
         HttpStatusCode statusCode,
         string code,

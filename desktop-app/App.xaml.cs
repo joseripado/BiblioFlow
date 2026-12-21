@@ -32,7 +32,7 @@ public partial class App : Application
 
         try
         {
-            var configuration = SupabaseConfiguration.FromEnvironment();
+            var configuration = SupabaseConfiguration.Current;
             _services = CompositionRoot.BuildForSupabase(configuration);
         }
         catch (SupabaseConfigurationException exception)

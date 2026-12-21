@@ -8,6 +8,16 @@ public sealed class SupabaseConfiguration
     public const string UrlEnvironmentVariable = "BIBLIOFLOW_SUPABASE_URL";
     public const string PublicKeyEnvironmentVariable = "BIBLIOFLOW_SUPABASE_PUBLIC_KEY";
 
+    // SINGLETON pattern: the application has exactly one Supabase configuration, read once
+    // from the environment the first time it is needed. Lazy<T> makes that first read
+    // thread-safe, and every later access returns the very same instance. If the
+    // environment is invalid, the SupabaseConfigurationException is cached and rethrown,
+    // so the user always sees the same configuration message.
+    private static readonly Lazy<SupabaseConfiguration> SharedInstance = new(FromEnvironment);
+
+    /// <summary>The single application-wide configuration (see the singleton note above).</summary>
+    public static SupabaseConfiguration Current => SharedInstance.Value;
+
     public SupabaseConfiguration(string projectUrl, string publicKey)
     {
         if (!Uri.TryCreate(projectUrl, UriKind.Absolute, out var uri) ||

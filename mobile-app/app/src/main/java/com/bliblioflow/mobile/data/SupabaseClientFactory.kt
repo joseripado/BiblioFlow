@@ -21,6 +21,9 @@ object SupabaseClientFactory {
     const val AUTH_REDIRECT_URL = "biblioflow://auth"
     const val PASSWORD_RECOVERY_REDIRECT_URL = "$AUTH_REDIRECT_URL/reset-password"
 
+    // Sharing one SupabaseClient keeps Auth and PostgREST configuration/session state in one runtime instance.
+    val instance: SupabaseClient by lazy { create() }
+
     val isConfigured: Boolean
         get() = isCorrectProjectUrl(BuildConfig.SUPABASE_URL) &&
             isSafePublishableKey(BuildConfig.SUPABASE_PUBLISHABLE_KEY)

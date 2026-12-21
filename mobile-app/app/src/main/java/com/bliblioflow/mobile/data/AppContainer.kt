@@ -2,6 +2,7 @@ package com.biblioflow.mobile.data
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.biblioflow.mobile.data.dao.DaoFactory
 import com.biblioflow.mobile.data.repository.SupabaseAuthRepository
 import com.biblioflow.mobile.data.repository.SupabaseLibraryRepository
 import com.biblioflow.mobile.presentation.auth.AuthViewModel
@@ -13,9 +14,10 @@ interface AppContainer {
 }
 
 class SupabaseAppContainer : AppContainer {
-    private val supabaseClient = SupabaseClientFactory.create()
+    private val supabaseClient = SupabaseClientFactory.instance
+    private val daos = DaoFactory(supabaseClient).create()
     private val authRepository = SupabaseAuthRepository(supabaseClient)
-    private val libraryRepository = SupabaseLibraryRepository(supabaseClient)
+    private val libraryRepository = SupabaseLibraryRepository(daos)
 
     override val authViewModelFactory: ViewModelProvider.Factory = viewModelFactory {
         AuthViewModel(authRepository)

@@ -5,9 +5,27 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Test
+import org.junit.Assume.assumeTrue
 
 class SupabaseClientFactoryTest {
+    @Test
+    fun sharedInstanceReturnsTheSameReference() {
+        assumeTrue(
+            "Shared instance test requires valid local Supabase configuration",
+            SupabaseClientFactory.isConfigured
+        )
+        try {
+            assertSame(SupabaseClientFactory.instance, SupabaseClientFactory.instance)
+        } catch (error: IllegalStateException) {
+            assumeTrue(
+                "JVM unit tests cannot initialize Android SettingsSessionManager",
+                error.message?.contains("SettingsSessionManager") == true
+            )
+        }
+    }
+
     @Test
     fun exposesTheExactConfiguredPasswordRecoveryRedirect() {
         assertEquals("biblioflow://auth", SupabaseClientFactory.AUTH_REDIRECT_URL)

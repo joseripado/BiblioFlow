@@ -1,3 +1,4 @@
+using BiblioFlow.Desktop.Dao;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using BiblioFlow.Desktop.Models;
@@ -21,7 +22,7 @@ public sealed class SupabaseSanctionService : ISanctionService
     private const string SanctionSelect =
         SanctionColumns +
         ",profiles(" + ProfileColumns + ")" +
-        ",loans(" + SupabaseLoanService.LoanColumns + ",copies(" + CopyColumns + ",books(id,title,isbn,authors)))";
+        ",loans(" + SupabaseLoanDao.LoanColumns + ",copies(" + CopyColumns + ",books(id,title,isbn,authors)))";
 
     private readonly SupabaseDataRestClient _dataClient;
     private readonly IUserSessionService _userSessionService;
@@ -215,7 +216,7 @@ public sealed class SupabaseSanctionService : ISanctionService
         var sanction = MapSanction(row, now);
         var member = MapProfile(row.Member);
         var loanRow = row.Loan ?? throw InvalidData("Supabase did not return the sanction's source loan.");
-        var loan = SupabaseLoanService.MapLoan(loanRow, now);
+        var loan = SupabaseLoanDao.MapLoan(loanRow, now);
         if (loan.Id != sanction.LoanId || loan.MemberId != sanction.UserId || member.Id != sanction.UserId)
             throw InvalidData("Supabase returned a sanction that does not match its loan or member.");
 
@@ -310,6 +311,6 @@ public sealed class SupabaseSanctionService : ISanctionService
         public ProfileRow? Member { get; init; }
 
         [JsonPropertyName("loans")]
-        public SupabaseLoanService.LoanRow? Loan { get; init; }
+        public SupabaseLoanDao.LoanRow? Loan { get; init; }
     }
 }

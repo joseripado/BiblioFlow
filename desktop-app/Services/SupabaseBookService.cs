@@ -1,93 +1,49 @@
 using System.Net;
-using System.Text.Json.Serialization;
+using BiblioFlow.Desktop.Dao;
 using BiblioFlow.Desktop.Models;
 using BiblioFlow.Desktop.Services.Interfaces;
 
 namespace BiblioFlow.Desktop.Services;
 
+/// <summary>
+/// Catalog rules (permissions, validation, error messages) on top of <see cref="IBookDao"/>,
+/// which does the actual Supabase data access.
+/// </summary>
 public sealed class SupabaseBookService : IBookService
 {
     private const int CopyCountBatchSize = 50;
-    private const int RestPageSize = 1000;
-    private const string BookSelect =
-        "id,title,authors,isbn,publisher,publication_year,category_id,language,description,created_at,updated_at,category:categories(name)";
-    private const string CopyCountSelect = "book_id,status";
 
-    private readonly SupabaseDataRestClient _dataClient;
+    private readonly IBookDao _bookDao;
     private readonly IUserSessionService _userSessionService;
 
     public SupabaseBookService(
         SupabaseDataRestClient dataClient,
         IUserSessionService userSessionService)
+        : this(new DaoFactory(dataClient).CreateBookDao(), userSessionService)
     {
-        _dataClient = dataClient ?? throw new ArgumentNullException(nameof(dataClient));
+    }
+
+    public SupabaseBookService(
+        IBookDao bookDao,
+        IUserSessionService userSessionService)
+    {
+        _bookDao = bookDao ?? throw new ArgumentNullException(nameof(bookDao));
         _userSessionService = userSessionService
                               ?? throw new ArgumentNullException(nameof(userSessionService));
     }
 
     public async Task<IReadOnlyList<Category>> GetCategoriesAsync(
-        CancellationToken cancellationToken = default)
-    {
-        var categories = new List<Category>();
-        var page = 1;
-        while (true)
-        {
-            var result = await _dataClient.GetPageAsync<CategoryRow>(
-                "categories",
-                new Dictionary<string, string>
-                {
-                    ["select"] = "id,name",
-                    ["order"] = "name.asc,id.asc"
-                },
-                page,
-                RestPageSize,
-                cancellationToken);
-
-            categories.AddRange(result.Items.Select(row => new Category
-            {
-                Id = ParseId(row.Id, "category"),
-                Name = RequireText(row.Name, "category name")
-            }));
-
-            if (page >= PageCount(result.TotalCount, RestPageSize))
-                return categories;
-
-            page++;
-        }
-    }
+        CancellationToken cancellationToken = default) =>
+        await _bookDao.GetCategoriesAsync(cancellationToken);
 
     public async Task<PagedResult<Book>> GetBooksAsync(
         BookQuery query,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var filters = new Dictionary<string, string>
-        {
-            ["select"] = BookSelect,
-            ["order"] = $"{GetBookSort(query.SortField, query.SortDescending)},id.asc"
-        };
-        if (query.CategoryId is { } categoryId && categoryId != Guid.Empty)
-            filters["category_id"] = $"eq.{categoryId:D}";
-        if (!string.IsNullOrWhiteSpace(query.SearchText))
-            filters["or"] = BuildBookSearch(query.SearchText.Trim());
-
-        var pageSize = Math.Clamp(query.PageSize, 1, RestPageSize);
-        var pageResult = await _dataClient.GetPageAsync<BookRow>(
-            "books",
-            filters,
-            query.Page,
-            pageSize,
-            cancellationToken);
-        var books = pageResult.Items.Select(MapBook).ToArray();
-        await ApplyCopyCountsAsync(books, cancellationToken);
-
-        return new PagedResult<Book>
-        {
-            Items = books,
-            TotalCount = pageResult.TotalCount,
-            Page = pageResult.Page,
-            PageSize = pageSize
-        };
+        var page = await _bookDao.GetPageAsync(query, cancellationToken);
+        await ApplyCopyCountsAsync(page.Items, cancellationToken);
+        return page;
     }
 
     public async Task<Book?> GetBookByIdAsync(
@@ -97,17 +53,7 @@ public sealed class SupabaseBookService : IBookService
         if (id == Guid.Empty)
             return null;
 
-        var result = await _dataClient.GetPageAsync<BookRow>(
-            "books",
-            new Dictionary<string, string>
-            {
-                ["select"] = BookSelect,
-                ["id"] = $"eq.{id:D}"
-            },
-            1,
-            1,
-            cancellationToken);
-        var book = result.Items.Count == 0 ? null : MapBook(result.Items[0]);
+        var book = await _bookDao.GetByIdAsync(id, cancellationToken);
         if (book is not null)
             await ApplyCopyCountsAsync([book], cancellationToken);
         return book;
@@ -121,18 +67,14 @@ public sealed class SupabaseBookService : IBookService
         EnsureStaff();
         ValidateBook(book);
 
-        var rows = await _dataClient.PostRowsAsync<BookRow>(
-            "books",
-            CreateWritePayload(book),
-            new Dictionary<string, string> { ["select"] = BookSelect },
-            cancellationToken);
+        var rows = await _bookDao.InsertAsync(book, cancellationToken);
         if (rows.Count != 1)
             throw new SupabaseDataException(
                 HttpStatusCode.OK,
                 null,
                 "Supabase did not return the created catalog record.");
 
-        var created = MapBook(rows[0]);
+        var created = rows[0];
         await ApplyCopyCountsAsync([created], cancellationToken);
         return created;
     }
@@ -147,15 +89,7 @@ public sealed class SupabaseBookService : IBookService
             throw new ArgumentException("A valid book ID is required.", nameof(book));
         ValidateBook(book);
 
-        var rows = await _dataClient.PatchRowsAsync<BookRow>(
-            "books",
-            CreateWritePayload(book),
-            new Dictionary<string, string>
-            {
-                ["id"] = $"eq.{book.Id:D}",
-                ["select"] = BookSelect
-            },
-            cancellationToken);
+        var rows = await _bookDao.UpdateAsync(book, cancellationToken);
         if (rows.Count == 0)
             throw new KeyNotFoundException("The selected book no longer exists or cannot be updated.");
         if (rows.Count != 1)
@@ -164,7 +98,7 @@ public sealed class SupabaseBookService : IBookService
                 null,
                 "Supabase returned an unexpected number of updated catalog records.");
 
-        var updated = MapBook(rows[0]);
+        var updated = rows[0];
         await ApplyCopyCountsAsync([updated], cancellationToken);
         return updated;
     }
@@ -175,23 +109,17 @@ public sealed class SupabaseBookService : IBookService
         if (id == Guid.Empty)
             throw new ArgumentException("A valid book ID is required.", nameof(id));
 
-        var rows = await _dataClient.DeleteRowsAsync<IdRow>(
-            "books",
-            new Dictionary<string, string>
-            {
-                ["id"] = $"eq.{id:D}",
-                ["select"] = "id"
-            },
-            cancellationToken);
-        if (rows.Count == 0)
+        var deleted = await _bookDao.DeleteAsync(id, cancellationToken);
+        if (deleted == 0)
             throw new KeyNotFoundException("The selected book no longer exists or cannot be deleted.");
-        if (rows.Count != 1)
+        if (deleted != 1)
             throw new SupabaseDataException(
                 HttpStatusCode.OK,
                 null,
                 "Supabase deleted an unexpected number of catalog records.");
     }
 
+    // Staff see total and available copies; everyone else only sees the public availability.
     private async Task ApplyCopyCountsAsync(
         IReadOnlyList<Book> books,
         CancellationToken cancellationToken)
@@ -203,8 +131,9 @@ public sealed class SupabaseBookService : IBookService
         {
             foreach (var bookBatch in books.Chunk(CopyCountBatchSize))
             {
-                var ids = bookBatch.Select(book => book.Id).ToArray();
-                var counts = await ReadStaffCopyCountsAsync(ids, cancellationToken);
+                var counts = await _bookDao.GetCopyCountsAsync(
+                    bookBatch.Select(book => book.Id).ToArray(),
+                    cancellationToken);
                 foreach (var book in bookBatch)
                 {
                     if (!counts.TryGetValue(book.Id, out var count))
@@ -223,18 +152,14 @@ public sealed class SupabaseBookService : IBookService
 
         foreach (var idBatch in books.Select(book => book.Id).Chunk(CopyCountBatchSize))
         {
-            var response = await _dataClient.PostRowsAsync<AvailabilityRow>(
-                "rpc/get_books_availability",
-                new AvailabilityRequest(idBatch),
-                cancellationToken: cancellationToken);
+            var rows = await _bookDao.GetPublicAvailabilityAsync(idBatch, cancellationToken);
             var availability = new Dictionary<Guid, int>();
-            foreach (var row in response)
+            foreach (var (id, availableCopies) in rows)
             {
-                var id = ParseId(row.BookId, "book");
                 if (!idBatch.Contains(id) ||
-                    row.AvailableCopies < 0 ||
-                    row.AvailableCopies > int.MaxValue ||
-                    !availability.TryAdd(id, (int)row.AvailableCopies))
+                    availableCopies < 0 ||
+                    availableCopies > int.MaxValue ||
+                    !availability.TryAdd(id, (int)availableCopies))
                 {
                     throw new SupabaseDataException(
                         HttpStatusCode.OK,
@@ -260,85 +185,6 @@ public sealed class SupabaseBookService : IBookService
         }
     }
 
-    private async Task<Dictionary<Guid, CopyCounts>> ReadStaffCopyCountsAsync(
-        Guid[] bookIds,
-        CancellationToken cancellationToken)
-    {
-        var counts = bookIds.ToDictionary(id => id, _ => new CopyCounts());
-        var ids = string.Join(",", bookIds.Select(id => id.ToString("D")));
-        var page = 1;
-        while (true)
-        {
-            var result = await _dataClient.GetPageAsync<CopyCountRow>(
-                "copies",
-                new Dictionary<string, string>
-                {
-                    ["select"] = CopyCountSelect,
-                    ["book_id"] = $"in.({ids})",
-                    ["order"] = "id.asc"
-                },
-                page,
-                RestPageSize,
-                cancellationToken);
-            foreach (var row in result.Items)
-            {
-                var bookId = ParseId(row.BookId, "copy book");
-                if (!counts.TryGetValue(bookId, out var count))
-                    throw new SupabaseDataException(
-                        HttpStatusCode.OK,
-                        null,
-                        "Supabase returned copy data for an unrequested book.");
-                checked
-                {
-                    count.Total++;
-                    if (string.Equals(row.Status, "available", StringComparison.Ordinal))
-                        count.Available++;
-                }
-            }
-
-            if (page >= PageCount(result.TotalCount, RestPageSize))
-                return counts;
-            page++;
-        }
-    }
-
-    private static Book MapBook(BookRow row) => new()
-    {
-        Id = ParseId(row.Id, "book"),
-        Title = RequireText(row.Title, "book title"),
-        Authors = RequireText(row.Authors, "book authors"),
-        Isbn = RequireText(row.Isbn, "ISBN"),
-        Publisher = row.Publisher,
-        PublicationYear = row.PublicationYear,
-        CategoryId = row.CategoryId,
-        CategoryName = row.Category?.Name ?? "Uncategorized",
-        Language = RequireText(row.Language, "book language"),
-        Description = row.Description,
-        CoverImageUrl = null,
-        CreatedAt = row.CreatedAt.LocalDateTime,
-        UpdatedAt = row.UpdatedAt.LocalDateTime,
-        HasCompleteCopyCounts = false
-    };
-
-    private static BookWritePayload CreateWritePayload(Book book)
-    {
-        if (!string.IsNullOrWhiteSpace(book.CoverImageUrl))
-        {
-            throw new NotSupportedException(
-                "The current Supabase books table does not support cover image URLs.");
-        }
-
-        return new BookWritePayload(
-            book.Title.Trim(),
-            book.Authors.Trim(),
-            book.Isbn.Trim(),
-            NormalizeOptional(book.Publisher),
-            book.PublicationYear,
-            book.CategoryId is { } categoryId && categoryId != Guid.Empty ? categoryId : null,
-            string.IsNullOrWhiteSpace(book.Language) ? "es" : book.Language.Trim(),
-            NormalizeOptional(book.Description));
-    }
-
     private static void ValidateBook(Book book)
     {
         if (string.IsNullOrWhiteSpace(book.Title))
@@ -349,38 +195,9 @@ public sealed class SupabaseBookService : IBookService
             throw new ArgumentException("The ISBN is required.");
         if (book.PublicationYear is < 0 or > 9999)
             throw new ArgumentException("The publication year must be between 0 and 9999.");
-    }
-
-    private static string GetBookSort(BookSortField field, bool descending)
-    {
-        var column = field switch
-        {
-            BookSortField.Authors => "authors",
-            BookSortField.Isbn => "isbn",
-            // The select embeds the category under the alias "category"; ordering must use it.
-            BookSortField.CategoryName => "category(name)",
-            BookSortField.Publisher => "publisher",
-            BookSortField.PublicationYear => "publication_year",
-            _ => "title"
-        };
-        var direction = descending ? "desc" : "asc";
-        var nulls = field is BookSortField.CategoryName or BookSortField.PublicationYear
-            ? ".nullslast"
-            : string.Empty;
-        return $"{column}.{direction}{nulls}";
-    }
-
-    private static string BuildBookSearch(string term)
-    {
-        var escaped = term
-            .Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal)
-            .Replace(",", "\\,", StringComparison.Ordinal)
-            .Replace("(", "\\(", StringComparison.Ordinal)
-            .Replace(")", "\\)", StringComparison.Ordinal)
-            .Replace("*", "\\*", StringComparison.Ordinal);
-        var pattern = $"\"*{escaped}*\"";
-        return $"(title.ilike.{pattern},authors.ilike.{pattern},isbn.ilike.{pattern})";
+        if (!string.IsNullOrWhiteSpace(book.CoverImageUrl))
+            throw new NotSupportedException(
+                "The current Supabase books table does not support cover image URLs.");
     }
 
     private bool IsStaff() =>
@@ -393,120 +210,5 @@ public sealed class SupabaseBookService : IBookService
             throw new UnauthorizedAccessException(
                 "Only librarians and administrators can modify the catalog.");
         }
-    }
-
-    private static int PageCount(int totalCount, int pageSize) =>
-        totalCount == 0 ? 1 : (int)Math.Ceiling(totalCount / (double)pageSize);
-
-    private static Guid ParseId(string? value, string recordName)
-    {
-        if (Guid.TryParse(value, out var id) && id != Guid.Empty)
-            return id;
-        throw new SupabaseDataException(
-            HttpStatusCode.OK,
-            null,
-            $"Supabase returned an invalid {recordName} ID.");
-    }
-
-    private static string RequireText(string? value, string fieldName) =>
-        !string.IsNullOrWhiteSpace(value)
-            ? value
-            : throw new SupabaseDataException(
-                HttpStatusCode.OK,
-                null,
-                $"Supabase returned an invalid {fieldName}.");
-
-    private static string? NormalizeOptional(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private sealed class CopyCounts
-    {
-        public int Total { get; set; }
-        public int Available { get; set; }
-    }
-
-    private sealed record BookWritePayload(
-        [property: JsonPropertyName("title")] string Title,
-        [property: JsonPropertyName("authors")] string Authors,
-        [property: JsonPropertyName("isbn")] string Isbn,
-        [property: JsonPropertyName("publisher")] string? Publisher,
-        [property: JsonPropertyName("publication_year")] int? PublicationYear,
-        [property: JsonPropertyName("category_id")] Guid? CategoryId,
-        [property: JsonPropertyName("language")] string Language,
-        [property: JsonPropertyName("description")] string? Description);
-
-    private sealed record AvailabilityRequest(
-        [property: JsonPropertyName("p_book_ids")] Guid[] BookIds);
-
-    private sealed class BookRow
-    {
-        [JsonPropertyName("id")]
-        public string? Id { get; init; }
-
-        [JsonPropertyName("title")]
-        public string? Title { get; init; }
-
-        [JsonPropertyName("authors")]
-        public string? Authors { get; init; }
-
-        [JsonPropertyName("isbn")]
-        public string? Isbn { get; init; }
-
-        [JsonPropertyName("publisher")]
-        public string? Publisher { get; init; }
-
-        [JsonPropertyName("publication_year")]
-        public int? PublicationYear { get; init; }
-
-        [JsonPropertyName("category_id")]
-        public Guid? CategoryId { get; init; }
-
-        [JsonPropertyName("language")]
-        public string? Language { get; init; }
-
-        [JsonPropertyName("description")]
-        public string? Description { get; init; }
-
-        [JsonPropertyName("created_at")]
-        public DateTimeOffset CreatedAt { get; init; }
-
-        [JsonPropertyName("updated_at")]
-        public DateTimeOffset UpdatedAt { get; init; }
-
-        [JsonPropertyName("category")]
-        public CategoryRow? Category { get; init; }
-    }
-
-    private sealed class CategoryRow
-    {
-        [JsonPropertyName("id")]
-        public string? Id { get; init; }
-
-        [JsonPropertyName("name")]
-        public string? Name { get; init; }
-    }
-
-    private sealed class CopyCountRow
-    {
-        [JsonPropertyName("book_id")]
-        public string? BookId { get; init; }
-
-        [JsonPropertyName("status")]
-        public string? Status { get; init; }
-    }
-
-    private sealed class AvailabilityRow
-    {
-        [JsonPropertyName("book_id")]
-        public string? BookId { get; init; }
-
-        [JsonPropertyName("available_copies")]
-        public long AvailableCopies { get; init; }
-    }
-
-    private sealed class IdRow
-    {
-        [JsonPropertyName("id")]
-        public string? Id { get; init; }
     }
 }
